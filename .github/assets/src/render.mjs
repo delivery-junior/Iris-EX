@@ -1,6 +1,7 @@
 // 브랜드 이미지 다시 만들기: node render.mjs [출력 폴더]
 // 이 폴더의 *.html 을 headless Chromium 으로 찍어 PNG 로 저장한다 (크기는 각 html 의 body 크기).
 // PLAYWRIGHT_CORE(playwright-core 의 index.js 경로 또는 패키지 이름), CHROMIUM_PATH 로 실행 환경을 정한다.
+// og-iris-ex.html 은 docs/images/dashboard-dark.png 를 쓰므로 화면을 바꿨다면 dashboard-shots.mjs 를 먼저 돌린다.
 // 글꼴: ./fonts/ 에 Pretendard-Bold.otf · Pretendard-Medium.otf · JetBrainsMono-Medium.woff 를 두면 그걸 쓰고, 없으면 CDN 에서 받는다.
 import fs from "node:fs";
 import path from "node:path";
