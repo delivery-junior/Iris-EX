@@ -16,7 +16,7 @@
   <a href="./LICENSE-MIT"><img src="https://img.shields.io/badge/license-MIT-blue" alt="license: MIT"></a>
 </p>
 
-카카오톡 봇 데몬 Iris를 운영 서비스에 올릴 수 있게 다듬은 포크입니다.
+카카오톡 봇 데몬 [Iris](https://github.com/dolidolih/Iris)를 운영 서비스에 올릴 수 있게 다듬은 포크입니다.
 
 카카오톡 안드로이드 앱의 DB를 읽어 새 메시지를 HTTP·WebSocket으로 봇에게 넘기고, 봇의 답장을 방으로 보냅니다.
 새 메시지는 DB 파일이 바뀌는 순간 감지하고, 기본으로 `/healthz`를 뺀 모든 요청에 토큰을 요구하며(`IRIS_AUTH=off`로 끌 수 있음), 보낸 답장이 실제로 방에 나갔는지 확인합니다.
