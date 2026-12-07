@@ -5,7 +5,7 @@ IRIS_PROCESS_NAME="qwer"
 IRIS_PROCESS_KEYWORD="app_process"
 # Iris application details
 IRIS_MAIN_CLASS="party.qwer.iris.Main"
-IRIS_APK_URL="https://github.com/dolidolih/Iris/releases/latest/download/Iris.apk"
+IRIS_APK_URL="${IRIS_APK_URL:-https://github.com/delivery-junior/Iris-EX/releases/download/ex-v0.1.0/Iris-EX.apk}" # [EX] Iris-EX 릴리스 (환경변수로 바꿀 수 있음)
 IRIS_APK_PATH="/data/local/tmp/Iris.apk"
 # Local file names used during installation
 IRIS_APK_LOCAL_FILE="Iris.apk"
@@ -120,6 +120,7 @@ iris_stop() {
 
 iris_install() {
   echo "Downloading Iris.apk and MD5 checksum..."
+  rm -f "$IRIS_APK_LOCAL_FILE" "$IRIS_APK_LOCAL_FILE.MD5" # [EX] 이전에 받은 APK·MD5 로 확인하지 않게
   # Use curl if available, otherwise try wget
   if command -v curl &>/dev/null; then
     curl -Lo "$IRIS_APK_LOCAL_FILE" "$IRIS_APK_URL" && curl -Lo "$IRIS_APK_LOCAL_FILE.MD5" "$IRIS_MD5_URL"

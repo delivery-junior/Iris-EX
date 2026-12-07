@@ -33,6 +33,16 @@ class ExLogTest {
     }
 
     @Test
+    fun aSecretThatPrefixesAnotherDoesNotLeaveATail() {
+        val short = "ref-prefix-01"
+        val long = "${short}-tail-02"
+        val expected = "a=<redacted ${SenderTracker.hashOf(long)}> b=<redacted ${SenderTracker.hashOf(short)}>"
+        // 어느 순서로 넣어도 긴 값이 먼저 가려진다
+        assertEquals(expected, LogFilter.redactSecrets("a=$long b=$short", linkedSetOf(short, long)))
+        assertEquals(expected, LogFilter.redactSecrets("a=$long b=$short", linkedSetOf(long, short)))
+    }
+
+    @Test
     fun bodiesCanBeKeptOnRequest() {
         val filter = LogFilter(bodies = true, secrets = setOf(referer))
         assertEquals("JSON Data being sent: {\"msg\":\"hi\"}", filter.apply("JSON Data being sent: {\"msg\":\"hi\"}"))
