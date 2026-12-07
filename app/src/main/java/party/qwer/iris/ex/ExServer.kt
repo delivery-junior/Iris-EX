@@ -20,6 +20,10 @@ import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import party.qwer.iris.AssetManager
 import party.qwer.iris.Configurable
 import party.qwer.iris.model.CommonErrorResponse
@@ -29,8 +33,8 @@ import party.qwer.iris.model.CommonErrorResponse
  *
  * upstream 을 따라가기 쉽도록 `IrisServer.kt` 에는 호출 한 줄씩만 남기고 내용은 전부 여기 둔다.
  *  - [configureEngine]: 바인드 주소, TLS 커넥터
- *  - [install]: 토큰 인증
- *  - [routes]: `/healthz`, `/ex/info`, 새 대시보드
+ *  - [install]: 요청 ID([ExLog.install]), 토큰 인증
+ *  - [routes]: `/healthz`, `/ex/info`, 새 대시보드, 진단 경로([ExDiagnostics.routes])
  */
 object ExServer {
     /** 엔진 커넥터 구성. TLS 가 켜져 있는데 인증서를 준비하지 못하면 예외 — 평문으로 폴백하지 않는다. */
@@ -79,6 +83,7 @@ object ExServer {
     /** 모든 경로(WebSocket 업그레이드 포함)에 토큰을 요구한다. */
     fun install(app: Application, deps: ExDeps = ExDeps.default) {
         val auth = deps.auth
+        ExLog.install(app)
         app.intercept(ApplicationCallPipeline.Plugins) {
             val path = call.request.path()
             if (path == IrisAuth.HEALTH_PATH) return@intercept
@@ -133,11 +138,18 @@ object ExServer {
             call.respondText("ok", ContentType.Text.Plain)
         }
         route.get("/ex/info") {
-            call.respond(info(deps))
+            call.respond(infoJson(deps))
         }
+        ExDiagnostics.routes(route, deps.logRing, deps.sender)
     }
 
     fun dashboardHtml(deps: ExDeps = ExDeps.default): String = deps.asset("ex/dashboard.html")
+
+    /** `/ex/info` 의 응답 — 기본 필드([info]) 에 기능별 구역([ExInfoSections])을 붙인다. 이름이 겹치면 기본 필드가 이긴다. */
+    fun infoJson(deps: ExDeps): JsonObject {
+        val base = Json.encodeToJsonElement(ExInfoResponse.serializer(), info(deps)).jsonObject
+        return JsonObject(deps.sections() + base)
+    }
 
     fun info(deps: ExDeps = ExDeps.default): ExInfoResponse {
         val tls = if (deps.tls.enabled) deps.tls.material() else null
@@ -187,7 +199,13 @@ class ExDeps(
     val pollingRateMs: () -> Long,
     val botId: () -> Long,
     /** 파일 감시 상태 — `/ex/info` 가 보여 준다. */
-    val realtime: RealtimeWatch = Realtime
+    val realtime: RealtimeWatch = Realtime,
+    /** `/ex/info` 에 붙는 기능별 구역 */
+    val sections: () -> Map<String, JsonElement> = ExInfoSections::snapshot,
+    /** `GET /ex/logs` 가 읽는 버퍼 */
+    val logRing: LogRing = ExLog.ring,
+    /** `POST /ex/sender/refresh` 가 다시 읽게 하는 대상 */
+    val sender: SenderTracker = SenderState
 ) {
     companion object {
         val default: ExDeps by lazy {

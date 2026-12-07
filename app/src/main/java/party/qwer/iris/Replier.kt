@@ -150,7 +150,7 @@ class Replier {
                 putExtra("chat_id", chatId)
                 // KakaoTalk 26.10+ 는 로그인 계정의 user id 와 일치하는 recipient_id 가 없는
                 // 알림 답장 인텐트를 로그 없이 버린다 (#134). 구버전은 이 extra 를 무시한다.
-                val recipientId = Configurable.botId
+                val recipientId = party.qwer.iris.ex.SenderState.botId(Configurable.botId) // [EX] DB 에서 다시 찾은 계정 ID
                 if (recipientId > 0L) {
                     putExtra("recipient_id", recipientId)
                 } else {

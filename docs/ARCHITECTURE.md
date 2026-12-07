@@ -67,6 +67,29 @@ Iris 는 **카카오톡이 설치된 안드로이드 안에서 root 로 도는 �
 
 전송 결과는 돌려받지 못합니다. 성공했는지는 DB 에 생기는 봇 자신의 행으로만 알 수 있습니다.
 
+### 답장에 쓰는 값 다시 읽기
+
+텍스트 답장 인텐트의 `noti_referer` 는 카카오톡 설정 파일(26.10+ `files/datastore/Hardware.preferences_pb`,
+그 이전 `shared_prefs/KakaoTalk.hw.perferences.xml`)에서, `recipient_id` 는 DB 에서 찾은 봇 계정 ID 에서 옵니다.
+upstream 은 둘 다 **기동할 때 한 번** 읽습니다. 카카오톡이 업데이트되거나 프로세스가 다시 뜨면서 값이 바뀌면
+Iris 는 낡은 값을 계속 보내고, 카카오톡의 `NotificationActionService` 는 그런 답장을 **로그 없이 버립니다**
+(upstream 이슈 #134 분석). `/reply` 는 여전히 "Enqueued" 를 돌려주고, 사진 답장(공유 인텐트)과 수신은 계속
+되기 때문에 텍스트만 조용히 사라집니다. 데몬을 다시 시작하면 고쳐집니다.
+
+Iris-EX 는 이렇게 막습니다.
+
+- **`ex/SenderState`** — 텍스트 답장마다 두 파일의 mtime·크기를 확인하고(stat), 바뀌었으면 다시 읽습니다.
+  다시 읽다 실패하면(쓰는 도중, 형식 변화) 이전 값을 쓰고 5초 뒤 다시 시도합니다. 파일이 바뀌거나 강제로
+  다시 읽을 때 봇 계정 ID 도 DB 에서 다시 찾습니다. 강제로 다시 읽기: `SenderState.refresh(reason)`,
+  `POST /ex/sender/refresh`. 다른 캐시를 같은 때에 버려야 하면 `SenderState.addRefreshListener`.
+- **`ex/KakaoState`** — 카카오톡 버전·마지막 업데이트 시각(`dumpsys package`), 주 프로세스의 시작 시각(`/proc`),
+  referer 파일 mtime 을 30초마다 기록하고, 텍스트 답장 직전에는 프로세스 시작 시각만 다시 봅니다(파일 하나).
+  무엇이든 바뀌면 로그를 남기고 `SenderState.refresh("kakao:…")` 를 부릅니다.
+- 둘 다 `/ex/info` 의 `sender`·`kakao` 구역과 로그(`ex/ExLog`)에 **값 대신 해시**로 남깁니다.
+
+카카오톡이 referer 를 파일에 쓰지 않고 메모리에만 바꾸는 경우라면 파일을 다시 읽어도 고쳐지지 않습니다.
+그 경우에도 `kakao.changes`·로그에 "무엇이 언제 바뀌었는지"가 남아 원인을 가릴 수 있습니다.
+
 ## 그 밖에 하는 일
 
 | 기능 | 파일 | 설명 |
@@ -75,7 +98,7 @@ Iris 는 **카카오톡이 설치된 안드로이드 안에서 root 로 도는 �
 | 본문 검색 | `CryptoDatabaseReader` | 카카오톡의 암호화된 검색 색인을 SQLCipher 로 읽습니다 |
 | 삭제된 메시지 | `ObserverHelper.deletedRecoveryFor` | 삭제 표시 행에서 원본을 찾아 돌려줍니다 |
 | 설정 | `Configurable` | `/data/local/tmp/config.json`. 원자적 저장 + `.bak` 복구 |
-| 로그 | `RuntimeLog` | stdout/stderr 를 메모리에 200줄 보관해 `/process-status` 로 보여 줍니다 |
+| 로그 | `RuntimeLog` | stdout/stderr 를 메모리에 200줄 보관해 `/process-status` 로 보여 줍니다. `[EX]` 그 아래에서 `ex/ExLog` 가 파일·`/ex/logs` 로 남깁니다 |
 | API 명세 | `OpenApiSpec` | `/openapi.json`, `/swagger` |
 
 ## 파일 지도
@@ -83,13 +106,13 @@ Iris 는 **카카오톡이 설치된 안드로이드 안에서 root 로 도는 �
 ```
 app/src/main/java/party/qwer/iris/
 ├── Main.kt                  진입점. 구성 요소를 만들고 잇습니다
-├── IrisServer.kt            Ktor(Netty) HTTP 서버와 모든 경로
+├── IrisServer.kt            Ktor(Netty) HTTP 서버와 모든 경로   ← [EX] 연결 지점, 텍스트 답장 referer
 ├── DBObserver.kt            폴링 스케줄러                      ← [EX] pokeNow, 안전망 간격
 ├── ObserverHelper.kt        새 행 읽기·프레임 조립·조회 헬퍼
 ├── KakaoDB.kt               DB 연결, 방·사람·반응 조회
 ├── KakaoDecrypt.kt          메시지 복호화
 ├── KakaoMessageType.kt      메시지 종류 분류·필터
-├── Replier.kt / MediaReply.kt / AndroidHiddenApi.kt   메시지 보내기
+├── Replier.kt / MediaReply.kt / AndroidHiddenApi.kt   메시지 보내기    ← [EX] recipient_id
 ├── Crypto*Reader.kt / CryptoDbSnapshot.kt / SqlCipherNative.kt / KeystoreRawKey.kt / UserDbSaltStore.kt
 │                            SQLCipher 로 암호화된 카카오톡 DB 읽기
 ├── PathUtils.kt / KakaoHardwarePrefs.kt / WorkDirs.kt  경로·설정 파일 찾기
@@ -104,6 +127,11 @@ app/src/main/java/party/qwer/iris/
     ├── QueryGuard.kt        /query 읽기 전용 판정
     ├── Realtime.kt          RealtimeWatch(감시 상태), InotifyWatcher(FileObserver), RealtimePolicy(간격·모드 판단), Coalescer, TrailingChecks(변경 뒤 다시 확인)
     ├── IrisTls.kt           인증서 읽기·보관 (TlsSetup), PEM
+    ├── ExInfoSections.kt    /ex/info 에 기능별 구역을 붙이는 등록부
+    ├── ExDiagnostics.kt     답장 진단 연결(Main 에서 한 번), /ex/logs, /ex/sender/refresh
+    ├── SenderState.kt       referer·recipient_id 다시 읽기 (SenderTracker)
+    ├── KakaoState.kt        카카오톡 버전·프로세스·referer 파일 기록 (KakaoWatch, Dumpsys, ProcStat)
+    ├── ExLog.kt             로그 파일·회전(LogFile), 버퍼(LogRing), 가리기(LogFilter), 요청 ID
     └── SelfSignedCert.kt    자체 서명 인증서 생성 (DER 직접 작성)
 
 app/src/main/assets/
@@ -116,6 +144,7 @@ app/src/main/assets/
 - **카카오톡 버전에 묶여 있습니다.** DB 구조, 암호화 방식, 답장 인텐트의 extra 는 카카오톡이 바꾸면 깨집니다.
   upstream 이 빠르게 따라가고 있고(26.7.2 친구 DB 암호화, 26.10 계정별 폴더·`recipient_id`), 그래서
   Iris-EX 는 upstream 을 매일 합칩니다 ([UPSTREAM](UPSTREAM.md)).
-- **보낸 결과를 모릅니다.** `/reply` 는 큐에 넣었다는 것만 답합니다.
+- **보낸 결과를 모릅니다.** `/reply` 는 큐에 넣었다는 것만 답합니다. 카카오톡이 답장을 버려도 알려 주지 않습니다
+  ([답장에 쓰는 값 다시 읽기](#답장에-쓰는-값-다시-읽기)).
 - **한 프로세스 = 한 계정.** 계정을 여러 개 쓰려면 안드로이드(컨테이너)를 여러 개 띄웁니다.
 - **root 프로세스입니다.** 포트를 여는 root 프로세스이므로 노출 범위를 좁혀야 합니다 ([SECURITY](SECURITY.md)).
