@@ -2,33 +2,35 @@
 <html lang="ko"><head><meta charset="utf-8"><title>Iris-EX banner</title>
 <link rel="stylesheet" href="brand.css">
 <style>html,body{width:1280px;height:640px}.card{width:1280px;height:640px}
-.body{padding:56px 0 48px 80px}
-.foot{margin-right:80px}
-.main{display:flex;align-items:center;gap:56px}
-.left{display:flex;flex-direction:column;width:520px;flex-shrink:0}
-.feats{display:flex;flex-wrap:wrap;gap:10px;margin-top:30px;width:500px}
-.feat{display:flex;align-items:center;gap:10px;border:1px solid var(--ink);background:var(--paper);padding:8px 14px;
-  font-size:19px;font-weight:700;color:var(--ink)}
+.body{padding:40px 80px 36px}
+.foot{padding-top:20px}
+.main{display:flex;align-items:center;gap:48px}
+.left{display:flex;flex-direction:column;width:452px;flex-shrink:0}
+.feats{display:flex;flex-wrap:wrap;gap:10px;margin-top:28px}
+.feat{display:flex;align-items:center;gap:10px;border:1px solid var(--ink);background:var(--paper);padding:7px 13px;
+  font-size:18px;font-weight:700;color:var(--ink)}
 .feat i{width:8px;height:8px;background:var(--accent);flex-shrink:0}
-.shot{position:relative;flex:1;height:400px;overflow:hidden;border:1px solid var(--ink);border-right:0;background:#1c1b19}
-.shot-top{display:flex;align-items:center;gap:10px;height:34px;padding:0 16px;background:var(--ink);color:#8a837a;
-  font-family:"JetBrains Mono","Pretendard",monospace;font-size:14px;letter-spacing:1.5px}
+/* 대시보드 화면은 창 하나를 통째로 보여 준다: 네 변 모두 테두리, 너비는 화면 전체(1280px)를 줄여 맞춤 */
+.shot{flex:1;min-width:0;border:1px solid var(--ink);background:#1c1b19}
+.shot-top{display:flex;align-items:center;gap:10px;height:30px;padding:0 14px;background:var(--ink);color:#8a837a;
+  font-family:"JetBrains Mono","Pretendard",monospace;font-size:13px;letter-spacing:1.2px}
 .shot-top b{color:#e9e4dc;font-weight:500}
-.shot img{display:block;width:900px;margin:-4px 0 0 -84px}
+.shot-view{height:400px;overflow:hidden}
+.shot img{display:block;width:100%}
 </style>
 </head><body>
 <!-- 1280×640 · README 배너 겸 GitHub Social preview. 오른쪽은 실제 대시보드 화면(docs/images, dashboard-shots.mjs 로 찍음) -->
 <div class="card">
   <div class="bar"></div>
   <div class="body">
-    <div class="row" style="margin-right:80px">
+    <div class="row">
       <div class="kicker">DELIVERY JUNIOR · OPEN SOURCE</div>
     </div>
     <div class="main">
       <div class="left">
-        <div class="title" style="font-size:112px">Iris-EX</div>
+        <div class="title" style="font-size:108px">Iris-EX</div>
         <div class="accent-line" style="margin:24px 0 22px"></div>
-        <div class="lead" style="font-size:38px">운영에 쓸 수 있게 다듬은<br>카카오톡 봇 데몬</div>
+        <div class="lead" style="font-size:35px">운영에 쓸 수 있게 다듬은<br>카카오톡 봇 데몬</div>
         <div class="feats">
           <span class="feat"><i></i>실시간 감지</span>
           <span class="feat"><i></i>토큰 인증</span>
@@ -39,7 +41,7 @@
       </div>
       <div class="shot">
         <div class="shot-top"><b>/dashboard</b><span>· Iris-EX</span></div>
-        <img src="../../../docs/images/dashboard-dark.png" alt="">
+        <div class="shot-view"><img src="../../../docs/images/dashboard-dark.png" alt=""></div>
       </div>
     </div>
     <div class="foot">

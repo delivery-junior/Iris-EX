@@ -12,7 +12,8 @@
 </script>
 <style>
 /* 딜리버리 막내 "배차 전표" 디자인: 종이·잉크 뉴트럴 위에 신호 주황 하나. 각진 면, 헤어라인, 모노 숫자.
-   글꼴 파일은 싣지 않는다(기기가 오프라인일 수 있다) — 깔려 있으면 Pretendard / JetBrains Mono, 없으면 시스템 글꼴. */
+   글꼴 파일은 싣지 않는다(기기가 오프라인일 수 있다) — 깔려 있으면 Pretendard / JetBrains Mono, 없으면 시스템 글꼴.
+   모노 글꼴에는 한글이 없으므로 고정폭 글꼴들 뒤, 마지막 monospace 앞에 한글 글꼴을 둔다(숫자는 고정폭, 한글은 Pretendard). */
 :root {
   color-scheme: light dark;
   --app-bg: #f9f7f3; --app-surface: #ffffff; --app-surface-muted: #fbfaf7;
@@ -22,7 +23,8 @@
   --app-ink: #1a1815; --app-ink-contrast: #f6f3ee;
   --app-good: #0f7a4d; --app-warn: #a15c00; --app-bad: #c81e1e;
   --font-sans: "Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", "Noto Sans Mono", "Roboto Mono",
+    "Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", monospace;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -149,7 +151,7 @@ section { margin-top: 2.5rem; scroll-margin-top: 3.5rem; }
 .c-good { color: var(--app-good); } .c-warn { color: var(--app-warn); } .c-bad { color: var(--app-bad); }
 
 /* 상태 */
-.ov-list { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.5rem; margin-top: 0.75rem; }
+.ov-list { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.5rem; margin-top: 0.75rem; }
 .ov-tile { --tone: var(--app-border-strong); min-width: 0; padding: 0.75rem 0.875rem; background: var(--app-surface); border: 1px solid var(--app-border); border-left: 3px solid var(--tone); }
 .ov-tile dt { font-size: 0.6875rem; color: var(--app-text-muted); }
 .ov-val { display: block; font-size: 1.0625rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.4; }
@@ -159,6 +161,7 @@ section { margin-top: 2.5rem; scroll-margin-top: 3.5rem; }
 .box-head { padding: 1rem 1.25rem 0.75rem; font-size: 0.9375rem; font-weight: 700; letter-spacing: -0.02em; }
 .kv > div { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: 0.25rem 1rem; align-items: start; padding: 0.75rem 1.25rem; border-top: 1px solid var(--app-border); font-size: 0.8125rem; }
 .kv dt { color: var(--app-text-muted); }
+.kv-val { display: block; font-weight: 600; }
 .kv-sub { display: block; margin-top: 0.25rem; font-size: 0.75rem; line-height: 1.5; color: var(--app-text-muted); }
 .fp { display: flex; align-items: flex-start; gap: 0.5rem; margin-top: 0.375rem; }
 .fp code { flex: 1; min-width: 0; padding: 0.4375rem 0.625rem; background: var(--app-surface-muted); border: 1px solid var(--app-border); font-size: 0.6875rem; line-height: 1.6; word-break: break-all; }
@@ -244,7 +247,6 @@ dialog pre { margin: 0.25rem 0 0; padding: 0.625rem 0.75rem; max-height: 12rem; 
 
 @media (max-width: 899px) {
   .ov-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ov-tile:last-child { grid-column: 1 / -1; }
   .pair { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 719px) {
@@ -275,6 +277,7 @@ dialog pre { margin: 0.25rem 0 0; padding: 0.625rem 0.75rem; max-height: 12rem; 
 <nav class="jump" id="nav" aria-label="화면 이동">
   <div class="wrap"><ul>
     <li><a href="#status">상태</a></li>
+    <li><a href="#sending">답장 전송</a></li>
     <li><a href="#messages">최근 메시지</a></li>
     <li><a href="#config">설정</a></li>
     <li><a href="#send">메시지 보내기</a></li>
@@ -307,6 +310,7 @@ dialog pre { margin: 0.25rem 0 0; padding: 0.625rem 0.75rem; max-height: 12rem; 
     <dl class="ov-list">
       <div class="ov-tile" id="tObserve"><dt>메시지 감지</dt><dd><span class="ov-val" id="sObserve">–</span><span class="ov-sub" id="sObserveSub"></span></dd></div>
       <div class="ov-tile" id="tMode"><dt>감지 방식</dt><dd><span class="ov-val" id="sMode">–</span><span class="ov-sub" id="sModeSub"></span></dd></div>
+      <div class="ov-tile" id="tSend"><dt>텍스트 답장</dt><dd><span class="ov-val" id="sSend">–</span><span class="ov-sub" id="sSendSub"></span></dd></div>
       <div class="ov-tile" id="tBots"><dt>연결된 봇 수</dt><dd><span class="ov-val" id="sBots">–</span><span class="ov-sub" id="sBotsSub"></span></dd></div>
       <div class="ov-tile"><dt>가동 시간</dt><dd><span class="ov-val" id="sUptime">–</span><span class="ov-sub" id="sUptimeSub"></span></dd></div>
       <div class="ov-tile" id="tBotId"><dt>봇 계정 ID</dt><dd><span class="ov-val dj-num" id="sBotId">–</span><span class="ov-sub" id="sBotIdSub"></span></dd></div>
@@ -333,6 +337,34 @@ dialog pre { margin: 0.25rem 0 0; padding: 0.625rem 0.75rem; max-height: 12rem; 
           <div><dt>라이브러리 출처</dt><dd><span id="sqForeign" class="dj-tag state-tag">–</span></dd></div>
           <div><dt>메시지 검색 DB</dt><dd><span id="sqCrypto" class="dj-tag state-tag">–</span></dd></div>
           <div><dt>사용자 DB</dt><dd><span id="sqUser" class="dj-tag state-tag">–</span></dd></div>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <section id="sending" aria-labelledby="h-sending">
+    <div class="sec-head"><h2 class="sub-title" id="h-sending">답장 전송</h2><span class="sec-note">데몬이 시작된 뒤의 값입니다</span></div>
+    <div class="pair" style="margin-top:0">
+      <div class="dj-card">
+        <h3 class="box-head">보내는 길</h3>
+        <dl class="kv">
+          <div><dt>텍스트 답장</dt><dd><span id="sdText" class="dj-tag state-tag">–</span><span class="kv-sub" id="sdTextLast"></span><span class="kv-sub" id="sdTextSub"></span></dd></div>
+          <div><dt>미디어 답장</dt><dd><span id="sdMedia" class="dj-tag state-tag">–</span><span class="kv-sub" id="sdMediaLast"></span><span class="kv-sub" id="sdMediaSub"></span></dd></div>
+          <div><dt>대기열</dt><dd><span class="kv-val" id="sdQueue">–</span><span class="kv-sub" id="sdQueueSub"></span></dd></div>
+          <div><dt>마지막 오류</dt><dd><span class="kv-val" id="sdErr">–</span><span class="kv-sub" id="sdErrSub"></span></dd></div>
+          <div><dt>외부 감시</dt><dd><span id="sdHealth" class="dj-tag state-tag">–</span><span class="kv-sub" id="sdHealthSub"></span></dd></div>
+        </dl>
+      </div>
+      <div class="dj-card">
+        <h3 class="box-head">카카오톡</h3>
+        <dl class="kv">
+          <div><dt>앱 버전</dt><dd><span class="kv-val" id="kkVer">–</span><span class="kv-sub" id="kkVerSub"></span></dd></div>
+          <div><dt>프로세스</dt><dd><span id="kkProc" class="dj-tag state-tag">–</span><span class="kv-sub" id="kkProcSub"></span></dd></div>
+          <div><dt>최근 변경</dt><dd><span class="kv-val" id="kkChange">–</span><span class="kv-sub" id="kkChangeSub"></span></dd></div>
+          <div><dt>답장 참조 값</dt><dd><span id="snRef" class="dj-tag state-tag">–</span><span class="kv-sub" id="snRefSub"></span></dd></div>
+          <div><dt>답장 계정 ID</dt><dd><span class="kv-val dj-num" id="snRcpt">–</span><span class="kv-sub" id="snRcptSub"></span></dd></div>
+          <div><dt>다시 읽기</dt><dd><span class="kv-val" id="snRefresh">–</span><span class="kv-sub" id="snRefreshSub"></span>
+            <div class="ctl" style="margin-top:0.5rem"><button class="dj-btn dj-btn-line dj-btn-sm" id="snRefreshBtn" type="button" hidden>지금 다시 읽기</button><span class="fb" id="snRefreshFb" role="status" aria-live="polite" style="margin:0"></span></div></dd></div>
         </dl>
       </div>
     </div>
@@ -376,6 +408,7 @@ dialog pre { margin: 0.25rem 0 0; padding: 0.625rem 0.75rem; max-height: 12rem; 
       <div class="tools">
         <input class="dj-input" id="logFilter" type="search" placeholder="로그에서 찾기" aria-label="로그에서 찾기" autocomplete="off">
         <label class="check-line"><input class="dj-check" type="checkbox" id="logFollow" checked> 새 로그 따라가기</label>
+        <span class="unit" id="logNote">비밀 값과 메시지 본문은 데몬이 가린 상태로 표시됩니다(본문은 기본 설정 기준)</span>
       </div>
       <div class="logs dj-num" id="logBox" tabindex="0" aria-label="데몬 로그 (최신 순)" aria-live="off"><div class="empty">불러오는 중</div></div>
     </div>
@@ -511,6 +544,15 @@ dialog pre { margin: 0.25rem 0 0; padding: 0.625rem 0.75rem; max-height: 12rem; 
     return e && e.message ? e.message : '알 수 없는 오류';
   }
 
+  // 감시 도구가 보는 값 그대로 — /healthz 는 토큰 없이 열려 있고 ok/degraded 한 단어만 준다.
+  function healthDeep() {
+    var ctl = new AbortController();
+    var timer = setTimeout(function () { ctl.abort(); }, 8000);
+    return fetch('/healthz?deep=1', { signal: ctl.signal, cache: 'no-store', credentials: 'omit' }).then(function (res) {
+      return res.text().then(function (raw) { clearTimeout(timer); return { code: res.status, word: String(raw).trim().slice(0, 32) }; });
+    }).catch(function () { clearTimeout(timer); return null; });
+  }
+
   // 머리 오른쪽 이름표 + 맨 위 요약. tone: good | warn | bad | unknown
   function state(tone, label, title, lead) {
     setCls($('state'), 'site-section st-' + tone);
@@ -566,12 +608,14 @@ dialog pre { margin: 0.25rem 0 0; padding: 0.625rem 0.75rem; max-height: 12rem; 
     if (expired || document.hidden || polling) return;
     polling = true;
     var info = api('/ex/info').catch(function (e) { if (e.kind !== 'api') throw e; return null; });
-    Promise.all([api('/process-status'), info]).then(function (r) {
+    Promise.all([api('/process-status'), info, healthDeep()]).then(function (r) {
       lastOk = Date.now();
       setText($('updated'), hms(new Date()));
       renderStatus(r[0] || {}, r[1]);
+      renderSending(r[1], r[2]);
       renderMessages((r[0] && r[0].last_logs) || []);
-      mergeLogs((r[0] && r[0].logs) || []);
+      if (!exLogs) mergeLogs((r[0] && r[0].logs) || []);
+      return pollLogs();
     }).catch(function (e) {
       if (e && e.kind === 'api') state('bad', '확인 실패', '상태를 읽지 못했습니다', why(e));
       else if (!(e instanceof ApiError)) state('bad', '화면 오류', '화면을 그리지 못했습니다', String(e && e.message));
@@ -583,9 +627,14 @@ dialog pre { margin: 0.25rem 0 0; padding: 0.625rem 0.75rem; max-height: 12rem; 
 
   function renderStatus(s, info) {
     var observing = s.db_observing === true;
+    var send = (info && info.send) || {}, text = send.text, media = send.media;
     if (!offline) {
-      if (observing) state('good', '정상 작동', '메시지를 받고 있습니다', '카카오톡 새 메시지를 감지해 연결된 봇에게 전달하고 있습니다.');
-      else state('warn', '감지 꺼짐', '메시지 감지가 꺼져 있습니다', '새 메시지를 받지 못하고 있습니다. 아래 데몬 로그를 확인하세요.');
+      if (text && text.status === 'degraded') state('bad', '전송 장애', '텍스트 답장이 나가지 않고 있습니다',
+        '확인된 전송 없이 시간 초과·실패가 ' + streak(text) + '번 이어졌습니다. 아래 답장 전송과 데몬 로그를 확인하세요.');
+      else if (!observing) state('warn', '감지 꺼짐', '메시지 감지가 꺼져 있습니다', '새 메시지를 받지 못하고 있습니다. 아래 데몬 로그를 확인하세요.');
+      else if (media && media.status === 'degraded') state('warn', '전송 장애', '미디어 답장이 나가지 않고 있습니다',
+        '확인된 전송 없이 시간 초과·실패가 ' + streak(media) + '번 이어졌습니다. 텍스트 답장과 메시지 받기는 영향을 받지 않습니다.');
+      else state('good', '정상 작동', '메시지를 받고 있습니다', '카카오톡 새 메시지를 감지해 연결된 봇에게 전달하고 있습니다.');
     }
 
     setText($('sObserve'), observing ? '켜짐' : '꺼짐');
@@ -624,6 +673,8 @@ dialog pre { margin: 0.25rem 0 0; padding: 0.625rem 0.75rem; max-height: 12rem; 
 
     if (!info) return;
     setText($('ver'), info.version ? 'v' + info.version : '');
+    // 데몬이 다시 뜨면 /ex/logs 의 번호가 처음부터 다시 시작한다.
+    if (info.logs && typeof info.logs.last_seq === 'number' && info.logs.last_seq < logSeq) logSeq = 0;
 
     var rt = info.realtime || {}, failed = /watch failed/.test(rt.mode || '');
     realtimeActive = rt.mode === 'inotify';
@@ -672,6 +723,146 @@ dialog pre { margin: 0.25rem 0 0; padding: 0.625rem 0.75rem; max-height: 12rem; 
     if (v == null) tag(node, '', '알 수 없음');
     else tag(node, v ? 'good' : 'bad', v ? '읽을 수 있음' : '읽을 수 없음');
   }
+
+  // 1-1. 답장 전송 · 카카오톡
+  var CHANGE_NAME = { version: '앱 버전', last_update_time: '업데이트 시각', process: '프로세스 다시 시작', referer_mtime: '참조 값 파일' };
+  var REASON_NAME = { start: '데몬 시작', api: '직접 요청', 'reply:timeout': '답장 시간 초과', 'reply:failed': '답장 실패' };
+  function changeName(v) {
+    return String(v || '').split(',').map(function (k) { return CHANGE_NAME[k] || k; }).join(', ');
+  }
+  function reasonName(r) {
+    if (!r) return '';
+    if (REASON_NAME[r]) return REASON_NAME[r];
+    if (r.indexOf('kakao:') === 0) return '카카오톡 변경 (' + changeName(r.slice(6)) + ')';
+    return r;
+  }
+  function when(ms) { return shortTime(new Date(ms)) + ' (' + ago(ms) + ')'; }
+  function streak(p) { return (p.consecutive_timeouts || 0) + (p.consecutive_failures || 0); }
+  function sub(node, text, tone) { setCls(node, 'kv-sub' + (tone ? ' c-' + tone : '')); numText(node, text); }
+
+  function renderPath(p, tagNode, lastNode, subNode, limit) {
+    if (!p) { tag(tagNode, '', '알 수 없음'); sub(lastNode, ''); sub(subNode, ''); return; }
+    var bad = p.status === 'degraded', n = streak(p);
+    tag(tagNode, bad ? 'bad' : 'good', bad ? '전송 장애' : '정상');
+    sub(lastNode, p.last_delivered_at_ms ? '마지막 전송 확인 ' + when(p.last_delivered_at_ms) : '아직 확인된 전송이 없습니다');
+    var counts = '확인 ' + num(p.delivered || 0) + '건 · 시간 초과 ' + num(p.timeouts || 0) + '건 · 실패 ' + num(p.failures || 0) + '건';
+    if (n) sub(subNode, '연속 시간 초과 ' + (p.consecutive_timeouts || 0) + '회 · 연속 실패 ' + (p.consecutive_failures || 0) + '회'
+      + (limit && !bad ? ' (' + limit + '회 이어지면 전송 장애로 표시합니다)' : ''), bad ? 'bad' : 'warn');
+    else sub(subNode, counts);
+  }
+
+  function renderSending(info, health) {
+    var send = info && info.send;
+    var text = send && send.text, media = send && send.media, limit = send && send.degraded_after;
+
+    // 맨 위 칸
+    if (!text) { setText($('sSend'), '–'); tile('tSend', ''); setText($('sSendSub'), ''); }
+    else if (text.status === 'degraded') {
+      setText($('sSend'), '전송 장애'); tile('tSend', 'bad');
+      numText($('sSendSub'), '연속 ' + streak(text) + '회 확인되지 않음');
+    } else if (text.last_delivered_at_ms) {
+      setText($('sSend'), '정상'); tile('tSend', 'good');
+      numText($('sSendSub'), '마지막 확인 ' + ago(text.last_delivered_at_ms));
+    } else {
+      setText($('sSend'), '기록 없음'); tile('tSend', streak(text) ? 'warn' : '');
+      setText($('sSendSub'), '아직 보낸 답장이 없습니다');
+    }
+
+    renderPath(text, $('sdText'), $('sdTextLast'), $('sdTextSub'), limit);
+    renderPath(media, $('sdMedia'), $('sdMediaLast'), $('sdMediaSub'), limit);
+
+    if (send) {
+      numText($('sdQueue'), num(send.queue_length || 0) + '건');
+      numText($('sdQueueSub'), '결과를 기다리는 텍스트 ' + ((text && text.pending) || 0) + '건 · 미디어 ' + ((media && media.pending) || 0) + '건');
+      var errs = [];
+      if (text && text.last_error) errs.push({ path: '텍스트', msg: text.last_error, at: text.last_error_at_ms || 0 });
+      if (media && media.last_error) errs.push({ path: '미디어', msg: media.last_error, at: media.last_error_at_ms || 0 });
+      errs.sort(function (a, b) { return b.at - a.at; });
+      var un = send.unattributed_failures || 0;
+      if (errs.length) {
+        setCls($('sdErr'), 'kv-val');
+        setText($('sdErr'), errs[0].msg);
+        sub($('sdErrSub'), errs[0].path + (errs[0].at ? ' · ' + when(errs[0].at) : '') + (un ? ' · 전송 시작 전 실패 ' + num(un) + '건' : ''));
+      } else if (un) {
+        setCls($('sdErr'), 'kv-val');
+        setText($('sdErr'), send.last_unattributed_error || '전송을 시작하기 전에 실패했습니다');
+        sub($('sdErrSub'), '전송 시작 전 실패 ' + num(un) + '건');
+      } else {
+        setCls($('sdErr'), 'kv-val muted'); setText($('sdErr'), '없음'); sub($('sdErrSub'), '');
+      }
+    } else {
+      setText($('sdQueue'), '–'); setText($('sdQueueSub'), '');
+      setCls($('sdErr'), 'kv-val muted'); setText($('sdErr'), '–'); sub($('sdErrSub'), '');
+    }
+
+    if (!health) {
+      tag($('sdHealth'), '', '확인 불가');
+      sub($('sdHealthSub'), '/healthz?deep=1에 연결하지 못했습니다');
+    } else {
+      var ok = health.code === 200, down = health.code === 503;
+      tag($('sdHealth'), ok ? 'good' : down ? 'bad' : 'warn', health.code + ' ' + (health.word || ''));
+      sub($('sdHealthSub'), '감시 도구가 토큰 없이 /healthz?deep=1에서 받는 값입니다');
+    }
+
+    // 카카오톡
+    var k = info && info.kakao;
+    if (!k || k.error) {
+      setText($('kkVer'), '–'); sub($('kkVerSub'), k ? '읽지 못했습니다: ' + k.error : '이 데몬은 카카오톡 상태를 확인하지 않습니다', k ? 'warn' : '');
+      tag($('kkProc'), '', '알 수 없음'); sub($('kkProcSub'), '');
+      setText($('kkChange'), '–'); sub($('kkChangeSub'), '');
+    } else {
+      numText($('kkVer'), k.version_name ? k.version_name + (k.version_code != null ? ' (' + k.version_code + ')' : '') : '알 수 없음');
+      sub($('kkVerSub'), k.last_update_time ? '설치·업데이트 ' + k.last_update_time : '');
+      if (k.pid != null) {
+        tag($('kkProc'), 'good', '실행 중');
+        sub($('kkProcSub'), 'PID ' + k.pid + (k.process_start_ms ? ' · ' + ymd(new Date(k.process_start_ms)) + ' ' + hms(new Date(k.process_start_ms)).slice(0, 5) + ' 시작 (' + ago(k.process_start_ms) + ')' : ''));
+      } else {
+        tag($('kkProc'), 'bad', '중지됨');
+        sub($('kkProcSub'), '카카오톡이 실행 중이 아니면 답장을 보낼 수 없습니다', 'bad');
+      }
+      if (k.changes) {
+        numText($('kkChange'), changeName(k.last_change) + (k.last_change_at_ms ? ' · ' + shortTime(new Date(k.last_change_at_ms)) : ''));
+      } else setText($('kkChange'), '없음');
+      var seen = '확인 ' + num(k.polls || 0) + '회' + (k.changes ? ' · 바뀜 ' + num(k.changes) + '회' : '') + (k.last_poll_at_ms ? ' · 마지막 확인 ' + ago(k.last_poll_at_ms) : '');
+      if (k.last_error) sub($('kkChangeSub'), seen + ' · 읽지 못한 항목: ' + k.last_error, 'warn');
+      else sub($('kkChangeSub'), seen);
+    }
+
+    var sn = info && info.sender, auto = info && info.sender_auto_refresh;
+    $('snRefreshBtn').hidden = !sn || !!sn.error;
+    if (!sn || sn.error) {
+      tag($('snRef'), '', '알 수 없음'); sub($('snRefSub'), sn ? '읽지 못했습니다: ' + sn.error : '', sn ? 'warn' : '');
+      setText($('snRcpt'), '–'); sub($('snRcptSub'), '');
+      setText($('snRefresh'), '–'); sub($('snRefreshSub'), '');
+      return;
+    }
+    tag($('snRef'), sn.referer_known ? 'good' : 'warn', sn.referer_known ? '읽음' : '읽지 못함');
+    var rs = sn.referer_known ? (sn.referer_hash || '') + (sn.referer_changes ? ' · 바뀜 ' + num(sn.referer_changes) + '회' + (sn.referer_changed_at_ms ? ', 마지막 ' + shortTime(new Date(sn.referer_changed_at_ms)) : '') : '')
+      : '데몬이 시작할 때 읽은 값을 그대로 씁니다';
+    if (sn.read_failures) sub($('snRefSub'), rs + ' · 다시 읽기 실패 ' + num(sn.read_failures) + '회' + (sn.last_error ? ': ' + sn.last_error : ''), 'warn');
+    else sub($('snRefSub'), rs);
+    setText($('snRcpt'), sn.recipient_id || '–');
+    sub($('snRcptSub'), sn.recipient_id
+      ? (sn.recipient_id_changes ? '바뀜 ' + num(sn.recipient_id_changes) + '회' + (sn.recipient_id_changed_at_ms ? ', 마지막 ' + shortTime(new Date(sn.recipient_id_changed_at_ms)) : '') : 'DB에서 확인한 값입니다')
+      : '아직 찾지 못해 저장된 봇 계정 ID를 씁니다', sn.recipient_id ? '' : 'warn');
+    numText($('snRefresh'), sn.refreshes ? num(sn.refreshes) + '회' + (sn.last_refresh_at_ms ? ' · 마지막 ' + shortTime(new Date(sn.last_refresh_at_ms)) : '') : '없음');
+    var why2 = sn.last_refresh_reason ? '마지막 이유: ' + reasonName(sn.last_refresh_reason) : '';
+    if (auto && !auto.error && auto.triggered) why2 += (why2 ? ' · ' : '') + '답장 확인 실패로 저절로 ' + num(auto.triggered) + '회';
+    if (auto && !auto.error && auto.failures) sub($('snRefreshSub'), why2 + ' · 자동 다시 읽기 오류 ' + num(auto.failures) + '회' + (auto.last_error ? ': ' + auto.last_error : ''), 'warn');
+    else sub($('snRefreshSub'), why2);
+  }
+
+  $('snRefreshBtn').addEventListener('click', function () {
+    var btn = this, fb = $('snRefreshFb');
+    btn.disabled = true;
+    fbShow(fb, 'muted', '다시 읽는 중');
+    api('/ex/sender/refresh', {}).then(function () {
+      fbShow(fb, 'c-good', '다시 읽었습니다');
+      polling = false; poll();
+    }, function (e) {
+      fbShow(fb, 'c-bad', '다시 읽지 못했습니다: ' + why(e));
+    }).then(function () { btn.disabled = false; });
+  });
 
   $('fpCopy').addEventListener('click', function () {
     var text = $('fp').textContent, btn = this;
@@ -933,18 +1124,61 @@ dialog pre { margin: 0.25rem 0 0; padding: 0.625rem 0.75rem; max-height: 12rem; 
       if (!yes) return;
       $('sendBtn').disabled = true;
       fbShow(fb, 'muted', '보내는 중');
-      api('/reply', { type: 'text', room: id, data: text }).then(function () {
-        fbShow(fb, 'c-good', '전송을 요청했습니다. 실제 전송 결과는 데몬 로그에서 확인하세요.');
+      api('/reply', { type: 'text', room: id, data: text }).then(function (r) {
+        var rid = r && r.ex_request_id;
+        if (!rid) return fbShow(fb, 'c-good', '전송을 요청했습니다. 결과는 위 답장 전송에서 확인하세요.');
+        fbShow(fb, 'muted', '전송을 요청했습니다. 방에 나갔는지 확인하는 중입니다.');
+        watchReply(String(rid), fb, Date.now());
       }, function (e) {
         fbShow(fb, 'c-bad', '보내지 못했습니다: ' + why(e));
       }).then(function () { $('sendBtn').disabled = false; });
     });
   });
 
+  // 보낸 답장 하나의 결과 (GET /ex/reply/{id}): pending → delivered | timeout | failed
+  function watchReply(rid, fb, started) {
+    setTimeout(function () {
+      api('/ex/reply/' + encodeURIComponent(rid)).then(function (r) {
+        var st = r && r.state, err = r && r.error ? ': ' + r.error : '';
+        if (st === 'delivered') fbShow(fb, 'c-good', r.late ? '늦게나마 방에 전송된 것을 확인했습니다.' : '방에 전송된 것을 확인했습니다.');
+        else if (st === 'timeout') fbShow(fb, 'c-bad', '정해진 시간 안에 전송을 확인하지 못했습니다' + err);
+        else if (st === 'failed') fbShow(fb, 'c-bad', '보내지 못했습니다' + err);
+        else if (Date.now() - started > 90000) fbShow(fb, 'muted', '아직 결과가 나오지 않았습니다. 위 답장 전송에서 확인하세요.');
+        else watchReply(rid, fb, started);
+      }, function (e) {
+        if (e.kind !== 'auth') fbShow(fb, 'muted', '전송을 요청했습니다. 결과는 위 답장 전송에서 확인하세요.');
+      });
+    }, 1500);
+  }
+
   // 5. 데몬 로그
-  // 서버는 최근 60줄만 준다(최신 순). 화면을 열어 둔 동안 받은 것을 이어 붙여 500줄까지 보관한다.
-  var logAll = [], logDirty = true, LOG_MAX = 500;
+  // GET /ex/logs 로 데몬 버퍼(최대 1000줄)를 since 번호부터 이어 받는다. 줄은 데몬이 거른 그대로 보여 준다
+  // (비밀 값은 언제나, 메시지 본문은 기본 설정에서 가려져 있다). /ex/logs 가 없는 데몬이면
+  // /process-status 의 최근 60줄(최신 순)을 이어 붙이는 예전 방식으로 돌아간다.
+  var logAll = [], logDirty = true, LOG_MAX = 1000, logSeq = 0, exLogs = true;
   function logKey(e) { return e.timeMs + '|' + e.level + '|' + e.source + '|' + e.message; }
+
+  function pollLogs() {
+    if (!exLogs) return null;
+    var pages = 0;
+    function page() {
+      return api('/ex/logs?since=' + logSeq + '&limit=500').then(function (r) {
+        var list = (r && r.entries) || [];
+        if (typeof (r && r.next) === 'number') logSeq = r.next;
+        list.forEach(function (e) {
+          logAll.push({ timeMs: e.time_ms, level: e.level, message: e.message, rid: e.request_id || '' });
+        });
+        if (list.length) {
+          if (logAll.length > LOG_MAX) logAll = logAll.slice(logAll.length - LOG_MAX);
+          logDirty = true;
+        }
+        if (r && r.more && ++pages < 3) return page();
+      });
+    }
+    return page().catch(function (e) {
+      if (e && e.kind === 'api') { exLogs = false; $('logNote').hidden = true; }
+    }).then(function () { if (logDirty) renderLogs(); });
+  }
 
   function mergeLogs(snap) {
     var inc = snap.slice().reverse(), had = logAll.length; // 오래된 것부터
@@ -972,10 +1206,11 @@ dialog pre { margin: 0.25rem 0 0; padding: 0.625rem 0.75rem; max-height: 12rem; 
     var frag = document.createDocumentFragment(), shown = 0;
     for (var i = logAll.length - 1; i >= 0; i--) {
       var e = logAll[i], msg = e.message == null ? '' : String(e.message);
-      if (q && (msg + ' ' + e.source + ' ' + e.level).toLowerCase().indexOf(q) < 0) continue;
+      if (q && (msg + ' ' + (e.source || '') + ' ' + e.level + ' ' + (e.rid || '')).toLowerCase().indexOf(q) < 0) continue;
       var d = new Date(e.timeMs);
       var row = el('div', 'log' + (/err|warn|fatal/i.test(e.level || '') ? ' err' : ''));
       var tm = el('time', null, hms(d)); tm.title = ymd(d) + ' ' + hms(d);
+      if (e.rid) row.title = '요청 ID ' + e.rid;
       row.appendChild(tm);
       row.appendChild(el('span', 'log-lv', e.level || ''));
       row.appendChild(el('span', 'log-tx', msg));

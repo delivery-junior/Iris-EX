@@ -25,7 +25,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./docs/images/dashboard-dark.png">
     <source media="(prefers-color-scheme: light)" srcset="./docs/images/dashboard-light.png">
-    <img src="./docs/images/dashboard-light.png" alt="Iris-EX 대시보드 — 메시지 감지 상태, 감지 방식, 연결된 봇 수, 가동 시간, 보안 설정, 최근 메시지를 한 화면에 보여 줍니다" width="100%">
+    <img src="./docs/images/dashboard-light.png" alt="Iris-EX 대시보드 — 메시지 감지 상태, 감지 방식, 텍스트 답장 상태, 연결된 봇 수, 가동 시간, 보안 설정, 답장 전송·카카오톡 상태, 최근 메시지를 한 화면에 보여 줍니다" width="100%">
   </picture>
 </p>
 <p align="center"><sub>기기에서 바로 열리는 대시보드(<code>/dashboard</code>). 시스템 설정에 따라 밝은 화면과 어두운 화면이 바뀝니다. 그림의 방·사람 이름과 ID는 예시 값입니다.</sub></p>
@@ -49,7 +49,7 @@
 | 바인드 주소 | `IRIS_BIND_HOST`로 서버가 들을 주소를 정합니다 |
 | 전송 확인 | 요청마다 `ex_request_id`를 주고, 방에 봇의 메시지가 생겼는지로 `delivered`/`timeout`/`failed`를 알려 줍니다 (`GET /ex/reply/{id}`). 경로별 상태는 `/ex/info`와 `/healthz?deep=1`로 봅니다 |
 | 답장 값 다시 읽기 | 설정 파일이 바뀌거나 카카오톡이 다시 뜨거나 보낸 텍스트가 확인되지 않으면(30초에 한 번) referer·recipient_id를 다시 읽습니다 |
-| 대시보드 | 상태·최근 메시지·설정·테스트 전송·로그·제어를 한 화면에서 봅니다. 외부 리소스 없이 기기에서 열리고, 라이트/다크를 지원합니다 |
+| 대시보드 | 상태·답장 전송·카카오톡 상태·최근 메시지·설정·테스트 전송·로그·제어를 한 화면에서 봅니다. 외부 리소스 없이 기기에서 열리고, 라이트/다크를 지원합니다 |
 | 로그 | 크기 제한·회전 파일과 `/ex/logs`. 메시지 본문과 referer는 기본으로 가립니다 |
 | 빌드 | PR·push마다 테스트, APK 빌드, CodeQL을 돌리고 태그로 릴리스합니다 |
 
