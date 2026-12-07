@@ -15,6 +15,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 import java.lang.reflect.Proxy
+import java.util.concurrent.CancellationException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -61,11 +62,18 @@ internal fun botRow(
 class ReplyTrackerTest {
     private val clock = FakeClock()
 
-    private fun ReplyTracker.text(text: String, room: String = CHAT): TrackedReply =
-        begin("text", room, JsonPrimitive(text))!!.also { accepted(it) }
+    /** `/reply` 로 받고, [send] 면 Replier 가 큐에서 꺼내 보내기 시작한 것까지. */
+    private fun ReplyTracker.text(text: String, room: String = CHAT, send: Boolean = true): TrackedReply =
+        begin("text", room, JsonPrimitive(text))!!.also {
+            accepted(it)
+            if (send) textAttempt(room.toLong(), text)
+        }
 
-    private fun ReplyTracker.media(type: String = "image", room: String = CHAT): TrackedReply =
-        begin(type, room, JsonPrimitive("aGVsbG8="))!!.also { accepted(it) }
+    private fun ReplyTracker.media(type: String = "image", room: String = CHAT, send: Boolean = true): TrackedReply =
+        begin(type, room, JsonPrimitive("aGVsbG8="))!!.also {
+            accepted(it)
+            if (send) mediaAttempt(room.toLong())
+        }
 
     private fun ReplyTracker.state(entry: TrackedReply): String? = status(entry.id)?.state
 
@@ -74,9 +82,8 @@ class ReplyTrackerTest {
         // 운영 사례: "Enqueued" 로 답했지만 방에는 하나도 나가지 않음. 서비스는 받아들였고(ComponentName) 예외도 없다.
         val tracker = testTracker(clock)
         val sent = (1..3).map { n ->
-            val entry = tracker.text("답장 $n")
             tracker.beforeSend()
-            tracker.textAttempt(CHAT.toLong(), "답장 $n")
+            val entry = tracker.text("답장 $n")
             tracker.serviceResult(ComponentName("com.kakao.talk", "x"))
             entry
         }
@@ -102,7 +109,6 @@ class ReplyTrackerTest {
 
         // 경로가 되살아나면(확인된 전송 하나) 연속 수가 0 으로 돌아간다.
         val next = tracker.text("다시")
-        tracker.textAttempt(CHAT.toLong(), "다시")
         tracker.observe(botRow("다시", clock.now))
         assertEquals("delivered", tracker.state(next))
         assertEquals("ok", tracker.info().text.status)
@@ -209,7 +215,6 @@ class ReplyTrackerTest {
     fun aTimedOutReplyThatArrivesLateBecomesDeliveredAndLate() {
         val tracker = testTracker(clock)
         val entry = tracker.text("늦게")
-        tracker.textAttempt(CHAT.toLong(), "늦게")
         clock.advance(10_000)
         tracker.sweep()
         assertEquals("timeout", tracker.state(entry))
@@ -226,7 +231,9 @@ class ReplyTrackerTest {
     @Test
     fun aReplyThatNeverLeavesTheQueueTimesOutOnTheQueueClock() {
         val tracker = testTracker(clock, ReplySettings(confirmMs = 10_000, queueTimeoutMs = 60_000))
-        val entry = tracker.text("큐에 갇힘")
+        val entry = tracker.text("큐에 갇힘", send = false)
+        // 보내기 전에는 같은 내용의 행이 생겨도 확인하지 않는다 (예: 봇 계정으로 직접 보낸 같은 말).
+        tracker.observe(botRow("큐에 갇힘", clock.now))
         clock.advance(10_000)
         tracker.sweep()
         assertEquals("pending", tracker.state(entry))
@@ -234,13 +241,22 @@ class ReplyTrackerTest {
         assertEquals("timeout", tracker.state(entry))
         assertEquals("not sent within 60s (send queue stuck?)", tracker.status(entry.id)!!.error)
         assertEquals(1, tracker.info().text.consecutive_timeouts)
+
+        // 큐가 풀려 늦게라도 나가면 그 요청에 묶이고, 도착하면 delivered + late.
+        val newer = tracker.text("큐에 갇힘", send = false)
+        tracker.textAttempt(CHAT.toLong(), "큐에 갇힘")
+        assertEquals(clock.now, tracker.status(entry.id)!!.attempted_at_ms)
+        assertNull(tracker.status(newer.id)!!.attempted_at_ms)
+        tracker.observe(botRow("큐에 갇힘", clock.now))
+        assertEquals("delivered", tracker.state(entry))
+        assertTrue(tracker.status(entry.id)!!.late)
+        assertEquals("pending", tracker.state(newer))
     }
 
     @Test
     fun mediaRepliesMatchANewBotMediaRow() {
         val tracker = testTracker(clock)
         val photo = tracker.media("image")
-        tracker.mediaAttempt(CHAT.toLong())
         tracker.observe(botRow("", clock.now, type = "1"))           // 사진 요청에 텍스트 행
         tracker.observe(botRow("", clock.now, type = "3"))           // 사진 요청에 동영상 행
         assertEquals("pending", tracker.state(photo))
@@ -249,7 +265,6 @@ class ReplyTrackerTest {
         assertEquals(1L, tracker.info().media.delivered)
 
         val file = tracker.media("file")
-        tracker.mediaAttempt(CHAT.toLong())
         tracker.observe(botRow("", clock.now, type = "1"))
         assertEquals("pending", tracker.state(file))
         tracker.observe(botRow("", clock.now, type = "6"))
@@ -275,7 +290,7 @@ class ReplyTrackerTest {
         assertNull(StartServiceCheck.refusal(null, null))
 
         val tracker = testTracker(clock, ReplySettings(degradedAfter = 2))
-        val entry = tracker.text("거절될 답장")
+        val entry = tracker.text("거절될 답장", send = false)
         tracker.beforeSend()
         tracker.textAttempt(CHAT.toLong(), "거절될 답장")
         tracker.serviceResult(null)
@@ -299,7 +314,7 @@ class ReplyTrackerTest {
     @Test
     fun exceptionsFromTheSenderAreAttributedToTheSendInProgress() {
         val tracker = testTracker(clock)
-        val photo = tracker.media("image")
+        val photo = tracker.media("image", send = false)
         tracker.beforeSend()
         tracker.mediaAttempt(CHAT.toLong())
         tracker.sendFailed(IOException("image dir not writable"))
@@ -317,7 +332,7 @@ class ReplyTrackerTest {
         assertEquals(1L, info.media.failures)
 
         // 추적하지 않는 방으로 보내다 난 예외도 그 경로의 실패다. 다른 방의 대기 요청에는 묶이지 않는다.
-        val elsewhere = tracker.media("image")
+        val elsewhere = tracker.media("image", send = false)
         tracker.beforeSend()
         tracker.mediaAttempt(555L)
         assertNull(tracker.status(elsewhere.id)!!.attempted_at_ms)
@@ -329,13 +344,13 @@ class ReplyTrackerTest {
     @Test
     fun attemptsBindToTheOldestMatchingPendingRequest() {
         val tracker = testTracker(clock)
-        val media = tracker.media("image")
+        val media = tracker.media("image", send = false)
         val failed = tracker.text("같은 말")
-        tracker.textAttempt(CHAT.toLong(), "같은 말")
         tracker.serviceResult(null)                          // failed 가 됨
-        val first = tracker.text("같은 말")
-        val second = tracker.text("같은 말")
-        val other = tracker.text("같은 말", room = "18400000000000009")
+        val badRoom = tracker.text("같은 말", room = "0", send = false)   // 바로 failed, 보내지 않음
+        val first = tracker.text("같은 말", send = false)
+        val second = tracker.text("같은 말", send = false)
+        val other = tracker.text("같은 말", room = "18400000000000009", send = false)
         val notAccepted = tracker.begin("text", CHAT, JsonPrimitive("같은 말"))!!
 
         clock.advance(1_000)
@@ -350,23 +365,37 @@ class ReplyTrackerTest {
         assertNull(tracker.status(other.id)!!.attempted_at_ms)
         assertNull(tracker.status(media.id)!!.attempted_at_ms)
         assertEquals("failed", tracker.state(failed))
+        assertNull(tracker.status(badRoom.id)!!.attempted_at_ms)
         assertNull(tracker.status(notAccepted.id))
-        // 받아들이기 전에 전송이 먼저 시작돼도(경합) 묶인다.
+        // 받아들이지 않은 채 남은 요청(형식 오류로 거절)은 RACE_MS 가 지나면 전송에 묶이지 않는다.
         tracker.textAttempt(CHAT.toLong(), "같은 말")
         tracker.accepted(notAccepted)
-        assertEquals(clock.now, tracker.status(notAccepted.id)!!.attempted_at_ms)
+        assertNull(tracker.status(notAccepted.id)!!.attempted_at_ms)
+
+        // 받아들이기 직전에 전송이 먼저 시작되는 경합은 묶인다. 받아들인 요청이 있으면 그쪽이 먼저다.
+        val racing = tracker.begin("text", CHAT, JsonPrimitive("경합"))!!
+        tracker.textAttempt(CHAT.toLong(), "경합")
+        tracker.observe(botRow("경합", clock.now))
+        tracker.accepted(racing)
+        assertEquals("delivered", tracker.state(racing))
+        val stale = tracker.begin("text", CHAT, JsonPrimitive("순서"))!!
+        val accepted = tracker.text("순서", send = false)
+        tracker.textAttempt(CHAT.toLong(), "순서")
+        assertEquals(clock.now, tracker.status(accepted.id)!!.attempted_at_ms)
+        tracker.accepted(stale)
+        assertNull(tracker.status(stale.id)!!.attempted_at_ms)
     }
 
     @Test
     fun aRoomThatIsNotAChatIdFailsAtOnceWithoutTouchingHealth() {
         val tracker = testTracker(clock)
         val sub = tracker.events.subscribe()
-        val entry = tracker.text("x", room = "not-a-number")
+        val entry = tracker.text("x", room = "not-a-number", send = false)
         assertEquals("failed", tracker.state(entry))
         assertEquals("room is not a numeric chat id — not sent", tracker.status(entry.id)!!.error)
         assertEquals(0L, tracker.info().text.failures)
         assertTrue(sub.channel.tryReceive().isSuccess)
-        assertEquals("failed", tracker.state(tracker.text("x", room = "0")))
+        assertEquals("failed", tracker.state(tracker.text("x", room = "0", send = false)))
     }
 
     @Test
@@ -412,7 +441,7 @@ class ReplyTrackerTest {
         val done = aged.text("done")
         val dropped = aged.begin("image", CHAT, JsonPrimitive("x"))!!   // 형식 오류로 거절된 요청
         aged.observe(botRow("done", clock.now))
-        val waiting = aged.text("waiting")
+        val waiting = aged.text("waiting", send = false)
         clock.advance(59_999)
         aged.sweep()
         assertEquals("delivered", aged.state(done))
@@ -527,8 +556,8 @@ class ReplyTrackerTest {
     fun theScheduledSweepTimesRepliesOutWithoutAnyRequest() {
         var task: Runnable? = null
         val tracker = testTracker(clock, schedule = { task = it })
-        val entry = tracker.text("x")
-        tracker.textAttempt(CHAT.toLong(), "x")
+        tracker.text("x")
+        val entry = tracker.text("y")
         clock.advance(10_000)
         task!!.run()
         assertEquals(ReplyState.TIMEOUT, entry.state)
@@ -566,5 +595,38 @@ class ReplyTrackerTest {
             ReplyEvent("reply", status),
             Json.decodeFromString(ReplyEvent.serializer(), """{"ex_event":"reply","reply":{"id":"r1","type":"text","room":"$CHAT","state":"pending","requested_at_ms":1}}""")
         )
+    }
+
+    @Test
+    fun onlySentOpenRequestsAreConfirmedByARow() {
+        val tracker = testTracker(clock)
+        val done = tracker.text("하나")
+        tracker.observe(botRow("하나", clock.now))
+        assertEquals("delivered", tracker.state(done))
+        val unsent = tracker.text("둘", send = false)
+        val sent = tracker.text("셋")
+        tracker.observe(botRow("둘", clock.now))
+        tracker.observe(botRow("셋", clock.now))
+        assertEquals("pending", tracker.state(unsent))
+        assertEquals("delivered", tracker.state(sent))
+        // 이미 확인된 요청은 같은 행이 또 와도 다시 세지 않는다.
+        tracker.observe(botRow("하나", clock.now))
+        assertEquals(2L, tracker.info().text.delivered)
+    }
+
+    @Test
+    fun stoppingTheSenderIsNotASendFailure() {
+        val tracker = testTracker(clock)
+        val entry = tracker.text("x")
+        // 전송 뒤의 간격(delay)에서 취소됨 — Replier.stop()/restart
+        tracker.sendFailed(CancellationException("sender stopped"))
+        assertEquals("pending", tracker.state(entry))
+        assertEquals(0L, tracker.info().text.failures)
+        assertEquals(0L, tracker.info().unattributed_failures)
+
+        // 이미 확인된 요청은 그 뒤의 예외로 failed 가 되지 않는다.
+        tracker.observe(botRow("x", clock.now))
+        tracker.sendFailed(IOException("late"))
+        assertEquals("delivered", tracker.state(entry))
     }
 }

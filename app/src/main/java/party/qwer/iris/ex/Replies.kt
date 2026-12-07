@@ -27,6 +27,7 @@ import party.qwer.iris.WsFanout
 import party.qwer.iris.model.CommonErrorResponse
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.CancellationException
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
@@ -146,13 +147,16 @@ class TrackedReply internal constructor(
     internal var late = false
     internal var error: String? = null
 
-    /** 아직 봇 행을 기다리는가. `timeout` 도 늦게 도착하면 `delivered` 로 바꾼다. */
-    internal fun awaiting(): Boolean =
-        accepted && (state == ReplyState.PENDING || state == ReplyState.TIMEOUT)
+    /** 결과가 아직 없다 — `timeout` 도 늦게 도착하거나 늦게 보내질 수 있으므로 열린 것으로 본다. */
+    internal fun open(): Boolean = state == ReplyState.PENDING || state == ReplyState.TIMEOUT
 
-    /** 이 행이 이 요청의 결과인가. 시각은 초 단위라 1초 앞까지 받아 준다. */
+    /** 보내기 시작했고 봇 행을 기다리는가. 보내기 전의 요청은 같은 내용의 다른 행으로 확인하지 않는다. */
+    internal fun awaiting(): Boolean = attemptedAtMs != null && open()
+
+    /** 이 행이 이 요청의 결과인가. 보내기 시작한 뒤에 생긴 행만 본다 (시각은 초 단위라 1초 앞까지). */
     internal fun matches(row: ObservedRow): Boolean {
-        if (row.chatId != chatId || row.createdAtSec * 1000 < requestedAtMs - 1000) return false
+        val attempted = attemptedAtMs ?: return false
+        if (!open() || row.chatId != chatId || row.createdAtSec * 1000 < attempted - 1000) return false
         return if (path == SendPath.TEXT) print.matches(row.text) else row.isMediaFor(type)
     }
 
@@ -383,11 +387,16 @@ open class ReplyTracker(
         attempt(SendPath.MEDIA) { it.chatId == chatId }
     }
 
+    /**
+     * 큐는 FIFO 라 아직 보내지 않은 가장 오래된 요청이 지금 보내는 것이다 — 큐 대기로 `timeout` 이 된 요청도 포함.
+     * 받아들인 요청을 먼저 고른다. `/reply` 가 답하기 직전에 전송이 먼저 시작되는 경합 때문에 아직 받아들이지
+     * 않은 요청도 [RACE_MS] 안에 만든 것이면 고른다 — 형식 오류로 거절된 요청이 나중의 전송에 묶이지 않도록.
+     */
     private fun attempt(path: SendPath, match: (TrackedReply) -> Boolean) {
-        val entry = entries.values.firstOrNull {
-            it.path == path && it.state == ReplyState.PENDING && it.attemptedAtMs == null && match(it)
-        }
-        entry?.attemptedAtMs = clock()
+        val now = clock()
+        val unsent = entries.values.filter { it.path == path && it.attemptedAtMs == null && it.open() && match(it) }
+        val entry = unsent.firstOrNull { it.accepted } ?: unsent.firstOrNull { now - it.requestedAtMs <= RACE_MS }
+        entry?.attemptedAtMs = now
         current = Attempt(path, entry)
     }
 
@@ -402,6 +411,8 @@ open class ReplyTracker(
     /** `Replier` 전송 루프가 잡은 예외. 어느 전송인지 모르면(전송 시작 전에 실패) 따로 센다. */
     @Synchronized
     fun sendFailed(error: Throwable) {
+        // 전송 루프를 멈추거나 다시 세울 때 전송 뒤의 간격(delay)에서 나는 취소 — 전송 실패가 아니다.
+        if (error is CancellationException) return
         val message = "${error.javaClass.simpleName}: ${error.message}"
         val path = current?.path
         if (path == null) {
@@ -417,7 +428,7 @@ open class ReplyTracker(
         val entry = current?.entry
         current = null
         health.getValue(path).failed(now, message)
-        if (entry != null) resolve(entry, ReplyState.FAILED, now, message)
+        if (entry != null && entry.open()) resolve(entry, ReplyState.FAILED, now, message)
     }
 
     /** `ObserverHelper` 가 읽은 새 행 (브로드캐스트 필터 앞). 기다리는 요청이 없으면 아무것도 읽지 않는다. */
@@ -438,7 +449,7 @@ open class ReplyTracker(
         if (entries.values.none(TrackedReply::awaiting)) return
         val row = ObservedRow(read, botId(), decrypt)
         if (!row.mine) return
-        val entry = entries.values.firstOrNull { it.awaiting() && it.matches(row) } ?: return
+        val entry = entries.values.firstOrNull { it.matches(row) } ?: return
         val now = clock()
         entry.late = entry.state == ReplyState.TIMEOUT
         entry.logId = row.logId
@@ -526,6 +537,9 @@ open class ReplyTracker(
     }
 
     companion object {
+        /** `/reply` 가 답하기 전에 전송이 시작되는 경합을 받아 주는 시간. */
+        const val RACE_MS = 2_000L
+
         /** `/reply` 의 `type` → 보내는 길. upstream 이 받지 않는 `type` 이면 null. */
         fun pathOf(type: String): SendPath? = when (type) {
             "text" -> SendPath.TEXT

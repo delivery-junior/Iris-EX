@@ -167,6 +167,7 @@ class DefaultWiringTest {
         assertEquals(ReplySettings.from(System::getenv).confirmMs, Replies.settings.confirmMs)
         val entry = Replies.begin("text", "777000111", JsonPrimitive("wiring check"))!!
         Replies.accepted(entry)
+        Replies.textAttempt(777000111L, "wiring check")
         val row = mapOf(
             "chat_id" to "777000111",
             "v" to """{"enc":0,"isMine":true}""",
