@@ -481,7 +481,7 @@ KakaoTalk 로그인 세션 토큰을 돌려줍니다. 카카오링크 전송 등
 ### `GET /ex/info` `[EX]`
 
 ```jsonc
-{ "name": "Iris-EX", "version": "0.2.0",
+{ "name": "Iris-EX", "version": "0.3.0",
   "auth": { "enabled": true, "source": "file" },            // env | file | generated | none
   "tls": { "enabled": true, "source": "self-signed",        // files | self-signed
            "fingerprint_sha256": "AB:CD:…", "not_after_ms": 2111111111000 },
