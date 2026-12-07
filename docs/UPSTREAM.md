@@ -94,3 +94,4 @@ upstream 태그(`v0.36`)와 섞이지 않게 합니다. 릴리스 노트에 기�
 새 릴리스를 내면 `iris_control`·`iris_control.ps1`·`iris_control_termux` 의 `IRIS_APK_URL` 기본값과 README 의
 "빠르게 써 보기" 의 태그도 올립니다. `releases/latest/download/…` 를 쓰지 않는 까닭: 미리 보기(pre-release)는
 `latest` 로 잡히지 않아 0.1.0 은 404 가 납니다. Iris-Box 도 같은 이유로 판을 고정합니다.
+릴리스 순서와 `app/build.gradle.kts` 의 `versionName` 을 upstream 값 그대로 두는 까닭은 [RELEASING](RELEASING.md) 에 있습니다.
