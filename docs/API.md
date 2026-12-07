@@ -85,6 +85,45 @@ Iris-EX 가 여는 HTTP·WebSocket 인터페이스 전체입니다. `[EX]` 표�
 **느린 클라이언트.** 연결마다 100개짜리 버퍼가 있습니다. 가득 차면 그 연결의 이벤트만 버려지고, 2000개를
 잃은 연결은 서버가 끊습니다(다시 연결하세요).
 
+### 닉네임 변경 이벤트 `[EX]`
+
+[`POST /config/memberevents`](#post-configname) `{"enable":true}` 로 켜면, 오픈채팅 멤버가 닉네임을 바꿨을 때
+`/ws` 와 webhook 에 채팅 프레임과 다른 프레임이 옵니다. **기본은 꺼짐**이고, 꺼져 있으면 DB 를 더 읽지 않고 프레임도
+기존과 완전히 같습니다.
+
+```jsonc
+{
+  "event": "member_profile_changed",   // 채팅 프레임에는 없는 필드. 이 프레임에는 msg·json 이 없습니다
+  "room": "우리 팀 오픈채팅",            // 방 이름 (풀지 못하면 null)
+  "chat_id": "18400000000000001",      // 문자열 (64비트)
+  "user_id": "400000001",              // 문자열 (64비트)
+  "changes": { "nickname": { "from": "이전 이름", "to": "새 이름" } },
+  "detected_at_ms": 1796551234567      // 데몬이 알아챈 시각
+}
+```
+
+- **감지 방식.** 켜져 있는 동안 `IRIS_MEMBER_EVENTS_MS`(기본 3000ms, 최소 500ms)마다 `db2.open_chat_member` 의
+  `link_id`·`user_id`·`nickname`·`enc` 를 읽어 직전 값과 비교합니다. 비교는 암호문 그대로 하고 바뀐 줄만
+  복호화하므로, 한 번 읽는 비용은 그 테이블의 행 수만큼 읽는 질의 하나입니다. 바뀐 뒤 늦어도 이 간격 안에 프레임이 갑니다.
+- **보내지 않는 경우.**
+  - 새로 들어온 사람(직전 값 없음)
+  - 닉네임이 비었거나 복호화하지 못한 경우
+  - 복호화한 이름이 같은 경우
+- **오픈채팅만.** `link_id` 가 있는 멤버만 봅니다. 한 링크에 방이 여러 개면 방마다 프레임이 하나씩 갑니다. 일반
+  단톡방·1:1 의 이름 변경은 보지 않습니다.
+- **놓치는 변경.** 켠 직후와 데몬을 다시 시작한 직후의 첫 읽기는 기준만 잡습니다. 그 전에 일어난 변경과 꺼져 있던
+  동안의 변경은 알리지 않습니다. 같은 간격 안에 두 번 바뀌면 처음과 마지막 값만 보입니다.
+- **복호화 실패.** upstream 복호화는 실패하면 입력을 그대로 돌려주므로, `enc` 가 0 이 아닌데 결과가 암호문과 같으면
+  실패로 보고 보내지 않습니다. 방을 찾는 질의가 실패하면 직전 값을 그대로 두고 다음 읽기에서 다시 찾습니다.
+- **webhook** 은 감지 스레드와 따로 크기 100 의 큐로 보냅니다. 느리거나 닿지 않는 webhook 이 감지와 `/ws` 를 막지 않고,
+  넘치면 버린 수를 `webhook_drops` 에 셉니다. 끈 뒤에는 큐에 남은 프레임도 보내지 않습니다(이미 보내는 중인 요청 하나는 끝까지 갑니다).
+- **켜고 끄기.** 같은 값으로 다시 보내면 아무것도 다시 시작하지 않습니다. 끈 뒤에는 진행 중이던 읽기가 프레임을 보내지 않습니다.
+- **프로필 사진**은 넣지 않습니다.
+- **로그.** 닉네임은 로그에 남기지 않습니다. 건수만 남습니다(`MemberEvents: 1 profile change(s)`).
+- **기존 클라이언트.** `json` 이 없는 프레임입니다. node-iris 는 이런 프레임을 무시합니다. 다른 클라이언트는
+  `json` 이 늘 있다고 가정할 수 있으니, 켜기 전에 확인하세요.
+- 상태는 [`/ex/info`](#get-exinfo-ex) 의 `member_events` 에서 봅니다.
+
 ### webhook
 
 `web_server_endpoint` 가 설정되어 있으면 같은 JSON 을 그 주소로 `POST` 합니다. 응답 본문은 쓰지 않습니다.
@@ -419,6 +458,7 @@ KakaoTalk 로그인 세션 토큰을 돌려줍니다. 카카오링크 전송 등
 | `types` | `{"types":["text","photo"]}` | 내보낼 메시지 종류. 빈 배열이면 필터 해제 |
 | `systemevents` | `{"enable":false}` | 시스템 이벤트 포함 여부 |
 | `extension` | `{"enable":true}` | 프레임에 `extension` 포함 여부. webhook 에도 적용됩니다 |
+| `memberevents` `[EX]` | `{"enable":true}` | [닉네임 변경 이벤트](#닉네임-변경-이벤트-ex) 켜기·끄기 (기본 꺼짐). webhook 에도 보냅니다. 값은 `<작업 폴더>/member_events` 에 저장되어 다시 시작해도 유지됩니다. `GET /config` 에는 나오지 않고 `/ex/info` 의 `member_events.enabled` 로 봅니다. 저장하지 못하면 이번 실행에만 적용하고 `message` 가 `"applied (not saved)"`. 값이 불리언이 아니면 `400 {"success":false,"message":"missing or invalid value"}` |
 
 `rate`·`port` 는 숫자와 숫자 문자열 모두 받습니다. 응답: `{"success":true,"message":"success"}`.
 설정은 기기의 `/data/local/tmp/config.json` 에 저장됩니다.
@@ -466,7 +506,8 @@ KakaoTalk 로그인 세션 토큰을 돌려줍니다. 카카오링크 전송 등
   "sender": { … },   // 답장에 쓰는 값 — 아래 표
   "kakao": { … },    // 카카오톡 상태 — 아래 표
   "sender_auto_refresh": { … },   // 확인되지 않은 텍스트 답장 뒤 저절로 다시 읽기 — 아래 표
-  "logs": { … } }    // 로그 파일·버퍼 — 아래 표
+  "logs": { … },     // 로그 파일·버퍼 — 아래 표
+  "member_events": { … } }   // 닉네임 변경 이벤트 — 아래
 ```
 
 `events` 는 받은 파일 변경 알림 수, `pokes` 는 그 때문에 실제로 DB 를 확인한 횟수입니다.
@@ -520,6 +561,18 @@ Iris-EX 는 텍스트 답장마다 referer 파일의 mtime·크기를 확인해 
 
 **`logs`** — `file`(로그 파일 경로, 꺼져 있으면 `null`), `bytes_written`, `rotations`, `write_errors`, `last_error`,
 `ring_size`/`ring_capacity`/`last_seq`(`/ex/logs` 버퍼), `stdout_capped`(아래 [로그](#로그)).
+
+**`member_events`** — [닉네임 변경 이벤트](#닉네임-변경-이벤트-ex).
+
+| 필드 | 뜻 |
+|---|---|
+| `enabled` | 켜져 있는가 |
+| `running` | 지금 주기적으로 읽고 있는가 |
+| `interval_ms` | 읽는 간격 (`IRIS_MEMBER_EVENTS_MS`) |
+| `tracked` | 직전 값을 기억하는 멤버 수 |
+| `events` | 보낸 프레임 수 (데몬이 시작된 뒤) |
+| `webhook_drops` | webhook 큐(100개)가 가득 차 버린 프레임 수 |
+| `last_scan_at_ms`, `error` | 마지막으로 읽은 시각, 마지막 읽기가 실패했으면 `db: <예외 종류>`(DB 오류) 또는 `unexpected: <예외 종류>` |
 
 ### `GET /ex/logs` `[EX]`
 

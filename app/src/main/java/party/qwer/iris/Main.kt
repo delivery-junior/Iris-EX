@@ -51,6 +51,7 @@ class Main {
                 println("DBObserver started")
                 // [EX] KakaoTalk DB 파일이 바뀌는 순간 바로 확인한다 (ex/Realtime.kt).
                 party.qwer.iris.ex.Realtime.start(kakaoDb.dbDirPath) { dbObserver.pokeNow() }
+                party.qwer.iris.ex.MemberEvents.start(kakaoDb::executeQuery, kakaoDb::getChatInfo, { enc, text -> KakaoDecrypt.decrypt(enc, text, Configurable.botId) }, { frame -> server.broadcastToClients(frame) }) // [EX] 닉네임 변경 이벤트, 기본 꺼짐 (ex/MemberEvents.kt)
 
                 val imageDeleter = ImageDeleter(IMAGE_DIR_PATH, TimeUnit.HOURS.toMillis(1))
                 imageDeleter.startDeletion()
@@ -62,6 +63,7 @@ class Main {
                     runCatching { dbObserver.stopPolling() }
                     runCatching { imageDeleter.stopDeletion() }
                     runCatching { Replier.stop() }
+                    party.qwer.iris.ex.MemberEvents.shutdown() // [EX] 닉네임 변경 감지 멈춤
                 }
 
                 if (!server.start()) {
@@ -74,6 +76,7 @@ class Main {
                         println("Iris: Shutting down...")
                         runCatching { dbObserver.stopPolling() }
                         runCatching { imageDeleter.stopDeletion() }
+                        party.qwer.iris.ex.MemberEvents.shutdown() // [EX] 닉네임 변경 감지 멈춤
                         runCatching { server.stop() }
                         runCatching { kakaoDb.closeConnection() }
                         println("Iris: Shutdown complete.")

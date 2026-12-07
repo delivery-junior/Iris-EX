@@ -51,6 +51,7 @@
 | 답장 값 다시 읽기 | 설정 파일이 바뀌거나 카카오톡이 다시 뜨거나 보낸 텍스트가 확인되지 않으면(30초에 한 번) referer·recipient_id를 다시 읽습니다 |
 | 대시보드 | 상태·답장 전송·카카오톡 상태·최근 메시지·설정·테스트 전송·로그·제어를 한 화면에서 봅니다. 외부 리소스 없이 기기에서 열리고, 라이트/다크를 지원합니다 |
 | 로그 | 크기 제한·회전 파일과 `/ex/logs`. 메시지 본문과 referer는 기본으로 가립니다 |
+| 닉네임 변경 이벤트 | `POST /config/memberevents`로 켜면 오픈채팅 멤버의 닉네임이 바뀔 때 `/ws`·webhook에 `member_profile_changed` 프레임을 보냅니다. 기본 꺼짐 ([API](docs/API.md#닉네임-변경-이벤트-ex)) |
 | 방·멤버 조회 | `GET /rooms?all=true`로 조용한 방까지 전체 목록을 페이지로, `GET /room/{id}/members?roles=true`로 오픈채팅 방장·부방장을 구분해 읽습니다 ([API](docs/API.md#get-rooms)) |
 | 빌드 | PR·push마다 테스트, APK 빌드, CodeQL을 돌리고 태그로 릴리스합니다 |
 
@@ -142,6 +143,7 @@ redroid 설치, 카카오톡 설치, 봇 프로젝트 생성까지 한 번에 �
 | `IRIS_EX_LOG_BODIES` | `off` | `on`(또는 `1`·`true`·`yes`)이면 로그에 메시지 본문을 남김 |
 | `IRIS_EX_LOG_MAX_BYTES`, `IRIS_EX_LOG_FILES` | `1048576`, `3` | 로그 파일 회전 크기(최소 4096)와 회전해 남길 이전 파일 수(`iris.log.1`…, 1~20) |
 | `IRIS_EX_STDOUT_MAX_BYTES` | `8388608` | 한 번 실행에 stdout(`iris.out`)으로 넘기는 상한. `0`은 무제한 |
+| `IRIS_MEMBER_EVENTS_MS` | `3000` | [닉네임 변경 이벤트](docs/API.md#닉네임-변경-이벤트-ex)를 켰을 때 멤버 테이블을 읽는 간격(최소 500) |
 | `IRIS_EX_KAKAO_POLL_MS` | `30000` | 카카오톡 상태(버전·프로세스·referer 파일) 확인 간격(최소 1000). `off`·`0`이면 기동 때 한 번 |
 
 `IRIS_REPLY_*` 세 값은 1~86400의 정수만 받고, 그 밖의 값이면 기본값을 씁니다.
@@ -260,5 +262,6 @@ Iris-EX는 [dolidolih/Iris](https://github.com/dolidolih/Iris)의 GitHub fork입
 | 대시보드 | 설정 폼 | 상태·최근 메시지·설정·테스트 전송·로그·제어를 한 화면에 (외부 리소스 없음, 라이트/다크) |
 | 답장 referer·recipient_id | 기동할 때 한 번 읽고 계속 씀 | 설정 파일이 바뀌거나 카카오톡이 다시 뜨거나 보낸 텍스트가 확인되지 않으면(30초에 한 번) 다시 읽음 |
 | 로그 | 메모리 200줄, 기동 스크립트는 `/dev/null` | 크기 제한·회전 파일 + `/ex/logs`, 본문·referer는 기본으로 가림 |
+| 닉네임 변경 | 이벤트 없음 — 봇이 `/query`로 멤버 테이블을 직접 비교 | 켜면 `/ws`·webhook에 `member_profile_changed` (기본 꺼짐) |
 | 방 목록·멤버 역할 | `/rooms`는 최근 방 100개까지, 역할은 `/query`로 따로 읽음 | `/rooms?all=true`로 전체를 페이지로(`type`·`member_count` 포함), `/room/{id}/members?roles=true`로 `role` |
 | 빌드 | 수동 릴리스 | PR·push마다 테스트 + APK 빌드 + CodeQL, 태그로 릴리스 |
