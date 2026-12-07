@@ -221,6 +221,7 @@ textarea.dj-input { padding: 0.5rem 0.75rem; line-height: 1.6; resize: vertical;
 .log-lv { width: 2.75rem; }
 .log-tx { min-width: 0; white-space: pre-wrap; }
 .log.err .log-lv, .log.err .log-tx { color: var(--app-bad); }
+.log-mark { margin: 0.25rem 0; padding-block: 0.25rem; border-block: 1px solid var(--app-border); font-family: var(--font-sans); color: var(--app-warn); }
 
 /* 제어 */
 .act { display: flex; align-items: center; gap: 1rem; padding: 1rem 1.25rem; }
@@ -509,7 +510,7 @@ dialog pre { margin: 0.25rem 0 0; padding: 0.625rem 0.75rem; max-height: 12rem; 
 
   // 서버 호출
   // 실패 종류: 'auth'(401) / 'net'(연결 안 됨) / 'api'(서버가 거절, message 포함)
-  function ApiError(kind, message) { this.kind = kind; this.message = message || ''; }
+  function ApiError(kind, message, status) { this.kind = kind; this.message = message || ''; this.status = status || 0; }
 
   function api(path, body) {
     if (expired) return Promise.reject(new ApiError('auth'));
@@ -528,8 +529,8 @@ dialog pre { margin: 0.25rem 0 0; padding: 0.625rem 0.75rem; max-height: 12rem; 
         if (res.status === 401) { setExpired(); throw new ApiError('auth'); }
         var data = null;
         try { data = JSON.parse(raw); } catch (e) {}
-        if (!res.ok) throw new ApiError('api', (data && data.message) || ('HTTP ' + res.status));
-        if (data && data.success === false) throw new ApiError('api', data.message == null ? '' : String(data.message));
+        if (!res.ok) throw new ApiError('api', (data && data.message) || ('HTTP ' + res.status), res.status);
+        if (data && data.success === false) throw new ApiError('api', data.message == null ? '' : String(data.message), res.status);
         return data;
       });
     }, function () {
@@ -601,7 +602,9 @@ dialog pre { margin: 0.25rem 0 0; padding: 0.625rem 0.75rem; max-height: 12rem; 
   }
 
   // 1. 상태
-  var pollTimer = 0, polling = false, lastOk = 0;
+  var pollTimer = 0, polling = false, pollAgain = false, lastOk = 0;
+  // 버튼 등에서 지금 바로 새로 고칠 때. 돌고 있는 확인이 있으면 끝난 뒤 바로 한 번 더 돈다(겹쳐 돌지 않게).
+  function pollNow() { if (polling) pollAgain = true; else poll(); }
 
   function poll() {
     clearTimeout(pollTimer);
@@ -621,7 +624,8 @@ dialog pre { margin: 0.25rem 0 0; padding: 0.625rem 0.75rem; max-height: 12rem; 
       else if (!(e instanceof ApiError)) state('bad', '화면 오류', '화면을 그리지 못했습니다', String(e && e.message));
     }).then(function () {
       polling = false;
-      if (!expired && !document.hidden) pollTimer = setTimeout(poll, POLL_MS);
+      var again = pollAgain; pollAgain = false;
+      if (!expired && !document.hidden) pollTimer = setTimeout(poll, again ? 0 : POLL_MS);
     });
   }
 
@@ -674,7 +678,14 @@ dialog pre { margin: 0.25rem 0 0; padding: 0.625rem 0.75rem; max-height: 12rem; 
     if (!info) return;
     setText($('ver'), info.version ? 'v' + info.version : '');
     // 데몬이 다시 뜨면 /ex/logs 의 번호가 처음부터 다시 시작한다.
-    if (info.logs && typeof info.logs.last_seq === 'number' && info.logs.last_seq < logSeq) logSeq = 0;
+    // 번호만으로는 못 잡는 경우(다시 뜬 뒤 이미 그 번호를 넘김)를 위해 시작 시각도 같이 본다.
+    var started = s.uptime_ms != null ? Date.now() - s.uptime_ms : null;
+    var restarted = started != null && daemonStart != null && Math.abs(started - daemonStart) > 10000;
+    if (started != null) daemonStart = started;
+    if (restarted || (info.logs && typeof info.logs.last_seq === 'number' && info.logs.last_seq < logSeq)) {
+      if (logSeq) logMark('데몬이 다시 시작되었습니다. 이 줄 위가 다시 시작한 뒤의 로그입니다.');
+      logSeq = 0;
+    }
 
     var rt = info.realtime || {}, failed = /watch failed/.test(rt.mode || '');
     realtimeActive = rt.mode === 'inotify';
@@ -858,7 +869,7 @@ dialog pre { margin: 0.25rem 0 0; padding: 0.625rem 0.75rem; max-height: 12rem; 
     fbShow(fb, 'muted', '다시 읽는 중');
     api('/ex/sender/refresh', {}).then(function () {
       fbShow(fb, 'c-good', '다시 읽었습니다');
-      polling = false; poll();
+      pollNow();
     }, function (e) {
       fbShow(fb, 'c-bad', '다시 읽지 못했습니다: ' + why(e));
     }).then(function () { btn.disabled = false; });
@@ -1128,7 +1139,7 @@ dialog pre { margin: 0.25rem 0 0; padding: 0.625rem 0.75rem; max-height: 12rem; 
         var rid = r && r.ex_request_id;
         if (!rid) return fbShow(fb, 'c-good', '전송을 요청했습니다. 결과는 위 답장 전송에서 확인하세요.');
         fbShow(fb, 'muted', '전송을 요청했습니다. 방에 나갔는지 확인하는 중입니다.');
-        watchReply(String(rid), fb, Date.now());
+        watchReply(String(rid), fb, Date.now(), ++replyGen);
       }, function (e) {
         fbShow(fb, 'c-bad', '보내지 못했습니다: ' + why(e));
       }).then(function () { $('sendBtn').disabled = false; });
@@ -1136,17 +1147,21 @@ dialog pre { margin: 0.25rem 0 0; padding: 0.625rem 0.75rem; max-height: 12rem; 
   });
 
   // 보낸 답장 하나의 결과 (GET /ex/reply/{id}): pending → delivered | timeout | failed
-  function watchReply(rid, fb, started) {
+  // 새로 보내면 이전 답장의 확인은 멈춘다 — 늦게 온 결과가 새 안내를 덮지 않게.
+  var replyGen = 0;
+  function watchReply(rid, fb, started, gen) {
     setTimeout(function () {
+      if (gen !== replyGen) return;
       api('/ex/reply/' + encodeURIComponent(rid)).then(function (r) {
+        if (gen !== replyGen) return;
         var st = r && r.state, err = r && r.error ? ': ' + r.error : '';
         if (st === 'delivered') fbShow(fb, 'c-good', r.late ? '늦게나마 방에 전송된 것을 확인했습니다.' : '방에 전송된 것을 확인했습니다.');
         else if (st === 'timeout') fbShow(fb, 'c-bad', '정해진 시간 안에 전송을 확인하지 못했습니다' + err);
         else if (st === 'failed') fbShow(fb, 'c-bad', '보내지 못했습니다' + err);
         else if (Date.now() - started > 90000) fbShow(fb, 'muted', '아직 결과가 나오지 않았습니다. 위 답장 전송에서 확인하세요.');
-        else watchReply(rid, fb, started);
+        else watchReply(rid, fb, started, gen);
       }, function (e) {
-        if (e.kind !== 'auth') fbShow(fb, 'muted', '전송을 요청했습니다. 결과는 위 답장 전송에서 확인하세요.');
+        if (gen === replyGen && e.kind !== 'auth') fbShow(fb, 'muted', '전송을 요청했습니다. 결과는 위 답장 전송에서 확인하세요.');
       });
     }, 1500);
   }
@@ -1155,15 +1170,20 @@ dialog pre { margin: 0.25rem 0 0; padding: 0.625rem 0.75rem; max-height: 12rem; 
   // GET /ex/logs 로 데몬 버퍼(최대 1000줄)를 since 번호부터 이어 받는다. 줄은 데몬이 거른 그대로 보여 준다
   // (비밀 값은 언제나, 메시지 본문은 기본 설정에서 가려져 있다). /ex/logs 가 없는 데몬이면
   // /process-status 의 최근 60줄(최신 순)을 이어 붙이는 예전 방식으로 돌아간다.
-  var logAll = [], logDirty = true, LOG_MAX = 1000, logSeq = 0, exLogs = true;
+  var logAll = [], logDirty = true, LOG_MAX = 1000, logSeq = 0, exLogs = true, logBusy = false, daemonStart = null;
+  // 로그 사이에 끼우는 안내 줄 (빠진 구간, 데몬 재시작)
+  function logMark(text) { logAll.push({ mark: true, timeMs: Date.now(), message: text }); logDirty = true; }
   function logKey(e) { return e.timeMs + '|' + e.level + '|' + e.source + '|' + e.message; }
 
   function pollLogs() {
-    if (!exLogs) return null;
+    if (!exLogs || logBusy) return null;
+    logBusy = true;
     var pages = 0;
     function page() {
-      return api('/ex/logs?since=' + logSeq + '&limit=500').then(function (r) {
+      var since = logSeq;
+      return api('/ex/logs?since=' + since + '&limit=500').then(function (r) {
         var list = (r && r.entries) || [];
+        if (r && r.gap && since > 0) logMark('일부 로그가 데몬 버퍼에서 밀려나 이 사이가 빠졌습니다.');
         if (typeof (r && r.next) === 'number') logSeq = r.next;
         list.forEach(function (e) {
           logAll.push({ timeMs: e.time_ms, level: e.level, message: e.message, rid: e.request_id || '' });
@@ -1176,8 +1196,9 @@ dialog pre { margin: 0.25rem 0 0; padding: 0.625rem 0.75rem; max-height: 12rem; 
       });
     }
     return page().catch(function (e) {
-      if (e && e.kind === 'api') { exLogs = false; $('logNote').hidden = true; }
-    }).then(function () { if (logDirty) renderLogs(); });
+      // 없는 경로(404)일 때만 예전 방식으로 돌아간다. 일시적인 서버 오류는 다음 확인에서 다시 시도한다.
+      if (e && e.kind === 'api' && e.status === 404) { exLogs = false; $('logNote').hidden = true; }
+    }).then(function () { logBusy = false; if (logDirty) renderLogs(); });
   }
 
   function mergeLogs(snap) {
@@ -1206,6 +1227,7 @@ dialog pre { margin: 0.25rem 0 0; padding: 0.625rem 0.75rem; max-height: 12rem; 
     var frag = document.createDocumentFragment(), shown = 0;
     for (var i = logAll.length - 1; i >= 0; i--) {
       var e = logAll[i], msg = e.message == null ? '' : String(e.message);
+      if (e.mark) { if (!q) frag.appendChild(el('div', 'log log-mark', '— ' + msg)); continue; }
       if (q && (msg + ' ' + (e.source || '') + ' ' + e.level + ' ' + (e.rid || '')).toLowerCase().indexOf(q) < 0) continue;
       var d = new Date(e.timeMs);
       var row = el('div', 'log' + (/err|warn|fatal/i.test(e.level || '') ? ' err' : ''));
@@ -1217,7 +1239,7 @@ dialog pre { margin: 0.25rem 0 0; padding: 0.625rem 0.75rem; max-height: 12rem; 
       frag.appendChild(row); shown++;
     }
     if (!shown) {
-      var none = el('div', 'empty', logAll.length ? '찾는 내용이 들어간 로그가 없습니다' : '아직 로그가 없습니다');
+      var none = el('div', 'empty', q && logAll.length ? '찾는 내용이 들어간 로그가 없습니다' : '아직 로그가 없습니다');
       none.style.fontFamily = 'var(--font-sans)';
       frag.appendChild(none);
     }
@@ -1225,7 +1247,8 @@ dialog pre { margin: 0.25rem 0 0; padding: 0.625rem 0.75rem; max-height: 12rem; 
     box.appendChild(frag);
     // 따라가기: 맨 위(최신)에 붙는다. 끄면 보던 줄이 밀리지 않게 늘어난 만큼 내려 준다.
     box.scrollTop = follow ? 0 : prevTop + Math.max(0, box.scrollHeight - prevH);
-    numText($('logCount'), logAll.length ? (q ? shown + ' / ' + logAll.length + '줄' : logAll.length + '줄') + ' · 새 로그가 위' : '');
+    var total = logAll.filter(function (x) { return !x.mark; }).length;
+    numText($('logCount'), total ? (q ? shown + ' / ' + total + '줄' : total + '줄') + ' · 새 로그가 위' : '');
   }
   $('logFilter').addEventListener('input', renderLogs);
   $('logFollow').addEventListener('change', function () { if (this.checked) $('logBox').scrollTop = 0; });
@@ -1269,7 +1292,7 @@ dialog pre { margin: 0.25rem 0 0; padding: 0.625rem 0.75rem; max-height: 12rem; 
   // 시작
   // 로그인에 성공했으니 login.html 의 "방금 시도함" 표시를 지운다 (다음 만료 때 '토큰이 맞지 않습니다'가 잘못 뜨지 않게).
   try { sessionStorage.removeItem('iris-ex-login-tried'); } catch (e) {}
-  $('retry').addEventListener('click', function () { polling = false; poll(); });
+  $('retry').addEventListener('click', pollNow);
   document.addEventListener('visibilitychange', function () { if (document.hidden) clearTimeout(pollTimer); else poll(); });
   poll();
   loadConfig();
