@@ -51,6 +51,7 @@
 | 답장 값 다시 읽기 | 설정 파일이 바뀌거나 카카오톡이 다시 뜨거나 보낸 텍스트가 확인되지 않으면(30초에 한 번) referer·recipient_id를 다시 읽습니다 |
 | 대시보드 | 상태·답장 전송·카카오톡 상태·최근 메시지·설정·테스트 전송·로그·제어를 한 화면에서 봅니다. 외부 리소스 없이 기기에서 열리고, 라이트/다크를 지원합니다 |
 | 로그 | 크기 제한·회전 파일과 `/ex/logs`. 메시지 본문과 referer는 기본으로 가립니다 |
+| 방·멤버 조회 | `GET /rooms?all=true`로 조용한 방까지 전체 목록을 페이지로, `GET /room/{id}/members?roles=true`로 오픈채팅 방장·부방장을 구분해 읽습니다 ([API](docs/API.md#get-rooms)) |
 | 빌드 | PR·push마다 테스트, APK 빌드, CodeQL을 돌리고 태그로 릴리스합니다 |
 
 이벤트 형식(`{msg, room, sender, json}`)과 기존 엔드포인트는 그대로입니다. 기존 Iris 클라이언트는 **토큰만 보내면**
@@ -259,4 +260,5 @@ Iris-EX는 [dolidolih/Iris](https://github.com/dolidolih/Iris)의 GitHub fork입
 | 대시보드 | 설정 폼 | 상태·최근 메시지·설정·테스트 전송·로그·제어를 한 화면에 (외부 리소스 없음, 라이트/다크) |
 | 답장 referer·recipient_id | 기동할 때 한 번 읽고 계속 씀 | 설정 파일이 바뀌거나 카카오톡이 다시 뜨거나 보낸 텍스트가 확인되지 않으면(30초에 한 번) 다시 읽음 |
 | 로그 | 메모리 200줄, 기동 스크립트는 `/dev/null` | 크기 제한·회전 파일 + `/ex/logs`, 본문·referer는 기본으로 가림 |
+| 방 목록·멤버 역할 | `/rooms`는 최근 방 100개까지, 역할은 `/query`로 따로 읽음 | `/rooms?all=true`로 전체를 페이지로(`type`·`member_count` 포함), `/room/{id}/members?roles=true`로 `role` |
 | 빌드 | 수동 릴리스 | PR·push마다 테스트 + APK 빌드 + CodeQL, 태그로 릴리스 |
