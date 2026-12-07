@@ -316,11 +316,14 @@ class ReplyTrackerTest {
         assertEquals("IllegalArgumentException: bad base-64", info.last_unattributed_error)
         assertEquals(1L, info.media.failures)
 
-        // 추적하지 않는 방으로 보내다 난 예외도 그 경로의 실패다.
+        // 추적하지 않는 방으로 보내다 난 예외도 그 경로의 실패다. 다른 방의 대기 요청에는 묶이지 않는다.
+        val elsewhere = tracker.media("image")
         tracker.beforeSend()
         tracker.mediaAttempt(555L)
+        assertNull(tracker.status(elsewhere.id)!!.attempted_at_ms)
         tracker.sendFailed(IllegalStateException("startActivity unavailable"))
         assertEquals(2L, tracker.info().media.failures)
+        assertEquals("pending", tracker.state(elsewhere))
     }
 
     @Test
