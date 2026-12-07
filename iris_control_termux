@@ -120,6 +120,7 @@ iris_stop() {
 
 iris_install() {
   echo "Downloading Iris.apk and MD5 checksum..."
+  rm -f "$IRIS_APK_LOCAL_FILE" "$IRIS_APK_LOCAL_FILE.MD5" # [EX] 이전에 받은 APK·MD5 로 확인하지 않게
   # Use curl if available, otherwise try wget
   if command -v curl &>/dev/null; then
     curl -Lo "$IRIS_APK_LOCAL_FILE" "$IRIS_APK_URL" && curl -Lo "$IRIS_APK_LOCAL_FILE.MD5" "$IRIS_MD5_URL"

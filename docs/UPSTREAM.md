@@ -47,6 +47,8 @@ upstream 파일에서 고친 곳 전부입니다. 충돌이 나면 이 표대로
 | `iris_control.ps1` | `Iris-Start` 의 `adb shell` | 같은 리다이렉트 (`iris_control_termux` 는 원래 `iris.log` 에 남기므로 그대로) |
 | `iris_control`, `iris_control_termux` | `IRIS_APK_URL` | upstream 릴리스 대신 Iris-EX 릴리스의 `Iris-EX.apk` (`ex-v…` 태그 고정). 환경변수 `IRIS_APK_URL` 이 있으면 그것. MD5 주소는 원래대로 `${IRIS_APK_URL}.MD5` |
 | `iris_control.ps1` | `$IRIS_APK_URL` | 같은 기본 주소, `$env:IRIS_APK_URL` 이 있으면 그것 |
+| `iris_control.ps1` | `Iris-Install` 의 `Check-AdbDevice` 다음 | 이전에 받은 `Iris.apk.md5` 지우기 — MD5 를 못 받았을 때 예전 파일로 확인하지 않게 |
+| `iris_control_termux` | `iris_install()` 의 첫 `echo` 다음 | 이전에 받은 `Iris.apk`·`Iris.apk.MD5` 지우기 — 같은 까닭 (`iris_control` 은 MD5 를 못 받으면 확인을 건너뛰고 예전 파일을 읽지 않으므로 그대로) |
 | `iris_control.ps1` | `Iris-Install` 의 `$expected_md5 = …` | 파일 전체 대신 첫 낱말만 — Iris-EX 의 `.MD5` 는 `md5sum` 형식(`해시  Iris-EX.apk`)이라 그대로 비교하면 늘 틀림 (upstream 의 해시만 있는 파일도 그대로 읽음) |
 | `app/build.gradle.kts` | `plugins { }` 블록 다음 (기존 줄은 건드리지 않고 한 줄만 추가) | `apply(from = "../gradle/ex-coverage.gradle.kts")` — 테스트 전용 의존성(`ktor-server-test-host`), 단위 테스트 환경(android.jar 스텁 기본값, 테스트용 작업 폴더·`assets/`), ex/ JaCoCo 커버리지 작업. 내용은 전부 `gradle/ex-coverage.gradle.kts`(우리 파일)에 있고 `gradle/libs.versions.toml` 은 고치지 않음 |
 

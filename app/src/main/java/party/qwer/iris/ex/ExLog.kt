@@ -158,10 +158,12 @@ class LogFilter(private val bodies: Boolean, private val secrets: Set<String>) {
     }
 
     companion object {
-        /** [secrets] 를 `<redacted sha256:…>` 로 바꾼다. */
+        /** [secrets] 를 `<redacted sha256:…>` 로 바꾼다. 긴 것부터 — 한 값이 다른 값의 앞부분이어도 꼬리가 남지 않게. */
         fun redactSecrets(line: String, secrets: Set<String>): String {
             var out = line
-            for (secret in secrets) out = out.replace(secret, "<redacted ${SenderTracker.hashOf(secret)}>")
+            for (secret in secrets.sortedByDescending { it.length }) {
+                out = out.replace(secret, "<redacted ${SenderTracker.hashOf(secret)}>")
+            }
             return out
         }
 

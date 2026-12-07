@@ -108,6 +108,7 @@ function Iris-Stop {
 function Iris-Install {
     if (!(Check-AdbInstalled)) { return }
     if (!(Check-AdbDevice)) { return }
+    Remove-Item -Force -ErrorAction SilentlyContinue $IRIS_APK_MD5_LOCAL_FILE # [EX] 이전에 받은 MD5 로 확인하지 않게
 
     Write-Host "Downloading Iris.apk..."
     try {
