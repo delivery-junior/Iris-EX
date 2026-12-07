@@ -33,6 +33,14 @@ upstream 파일에서 고친 곳 전부입니다. 충돌이 나면 이 표대로
 | `IrisServer.kt` | `routing {` 첫 줄 | `ex.ExServer.routes(this)` |
 | `IrisServer.kt` | `/dashboard` 의 `get` | `ex.ExServer.dashboardHtml()` 을 응답, upstream 화면은 `get("classic")` 으로 |
 | `IrisServer.kt` | `queryOne()` | `ex.QueryGuard.check(sql)` |
+| `IrisServer.kt` | `post("/reply")` 의 `val roomId = req.room` 다음 | `val exReply = ex.Replies.begin(req.type, roomId, req.data)` |
+| `IrisServer.kt` | `post("/reply")` 의 마지막 응답 | `ApiResponse(success = true, message = "Enqueued")` 대신 `ex.Replies.accepted(exReply)` (같은 본문 + `ex_request_id`) |
+| `Replier.kt` | 전송 루프의 `request.send()` 앞 | `ex.Replies.beforeSend()` |
+| `Replier.kt` | 전송 루프의 `catch` (stderr 출력 다음) | `ex.Replies.sendFailed(e)` |
+| `Replier.kt` | `sendMessageInternal()` 첫 줄 | `ex.Replies.textAttempt(chatId, msg)` |
+| `Replier.kt` | `sendMediaInternal()` 첫 줄 | `ex.Replies.mediaAttempt(room)` |
+| `AndroidHiddenApi.kt` | `getStartServiceMethod()` 의 두 `method.invoke(…)` 의 닫는 괄호 | `).also { ex.Replies.serviceResult(it) }` — 버리던 `ComponentName` 으로 거절(null·`"!"`·`"!!"`·`"?"`)을 기록 |
+| `ObserverHelper.kt` | `checkChange()` 의 브로드캐스트 필터(`val filter = …`) 앞 | `ex.Replies.observe(cursor, columnNames)` — 필터와 상관없이 봇 자신의 행을 확인 |
 | `Replier.kt` | `sendMessageInternal()` 의 `putExtra("noti_referer", …)` | 값을 `ex.SenderState.referer(referer)` 로 감쌈 — 큐에서 꺼내 보내는 순간의 값 |
 | `Replier.kt` | `sendMessageInternal()` 의 `val recipientId = …` | 값을 `ex.SenderState.botId(Configurable.botId)` 로 감쌈 |
 | `iris_control` | `IRIS_START_COMMAND` | `> /dev/null` 대신 `/data/local/tmp/Iris.work/iris.out` 으로 (시작할 때 이전 것을 `iris.out.1` 로) |

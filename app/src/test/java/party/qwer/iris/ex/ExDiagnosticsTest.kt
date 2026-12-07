@@ -14,6 +14,7 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
+import io.ktor.server.websocket.WebSockets
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -48,13 +49,15 @@ class ExDiagnosticsTest {
             botId = { 1L },
             sections = sections,
             logRing = ring,
-            sender = sender
+            sender = sender,
+            replies = testTracker()
         )
     }
 
     private fun withServer(deps: ExDeps = deps(), block: suspend ApplicationTestBuilder.(HttpClient) -> Unit) = testApplication {
         application {
             install(ContentNegotiation) { json() }
+            install(WebSockets) // ExServer.routes 의 /ex/ws
             ExServer.install(this, deps)
             routing {
                 ExServer.routes(this, deps)

@@ -22,6 +22,7 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
+import io.ktor.server.websocket.WebSockets
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -57,7 +58,8 @@ class ExServerTest {
         // 감시를 걸지 않은 상태 — 기기 밖이거나 inotify 가 실패한 데몬과 같다.
         realtime: RealtimeWatch = RealtimeWatch(envOf()) { _, _ -> error("no file watch in this test") },
         // 다른 테스트가 등록한 구역(ExInfoSections)에 따라 결과가 달라지지 않게 비워 둔다.
-        sections: () -> Map<String, JsonElement> = { emptyMap() }
+        sections: () -> Map<String, JsonElement> = { emptyMap() },
+        replies: ReplyTracker = testTracker()
     ): ExDeps {
         val lookup = envOf(*env)
         return ExDeps(
@@ -68,13 +70,15 @@ class ExServerTest {
             pollingRateMs = { pollingRateMs },
             botId = { 1234567890123456789L },
             realtime = realtime,
-            sections = sections
+            sections = sections,
+            replies = replies
         )
     }
 
     private fun withServer(deps: ExDeps, block: suspend ApplicationTestBuilder.(HttpClient) -> Unit) = testApplication {
         application {
             install(ContentNegotiation) { json() }
+            install(WebSockets)
             ExServer.install(this, deps)
             routing {
                 ExServer.routes(this, deps)
@@ -203,7 +207,7 @@ class ExServerTest {
         val info = Json.parseToJsonElement(text).jsonObject
 
         assertEquals(
-            setOf("name", "version", "auth", "tls", "realtime", "query_write_enabled", "bot_id"),
+            setOf("name", "version", "auth", "tls", "realtime", "query_write_enabled", "bot_id", "send"),
             info.keys
         )
         assertEquals("Iris-EX", info["name"]!!.jsonPrimitive.content)
@@ -287,7 +291,8 @@ class ExServerTest {
             tls = ExTlsInfo(true, "self-signed", "AB:CD", 4102444800000, 3001),
             realtime = ExRealtimeInfo("inotify", true, 1000, "/data/db", 7, 5, 1700000000000, null),
             query_write_enabled = false,
-            bot_id = "1234567890123456789"
+            bot_id = "1234567890123456789",
+            send = testTracker().info()
         )
         val compact = Json.encodeToString(ExInfoResponse.serializer(), full)
         assertEquals(full, Json.decodeFromString(ExInfoResponse.serializer(), compact))
