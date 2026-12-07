@@ -26,6 +26,7 @@ upstream 파일에서 고친 곳 전부입니다. 충돌이 나면 이 표대로
 |---|---|---|
 | `Main.kt` | `dbObserver.startPolling()` 다음 | `ex.Realtime.start(kakaoDb.dbDirPath) { dbObserver.pokeNow() }` |
 | `Main.kt` | `ex.Realtime.start(…)` 다음 | `ex.MemberEvents.start(kakaoDb::executeQuery, kakaoDb::getChatInfo, { enc, text -> KakaoDecrypt.decrypt(enc, text, Configurable.botId) }, { frame -> server.broadcastToClients(frame) })` — 닉네임 변경 이벤트(기본 꺼짐) |
+| `Main.kt` | `server.workerStopHook` 의 `Replier.stop()` 다음, 종료 훅의 `imageDeleter.stopDeletion()` 다음 | `ex.MemberEvents.shutdown()` — 데몬을 멈추면 닉네임 변경 감지도 멈춤 |
 | `Main.kt` | `RuntimeLog.captureStdout("Iris")` 바로 앞 | `ex.ExLog.start()` — 로그 파일·`/ex/logs` 버퍼, 본문·referer 가리기 |
 | `Main.kt` | `val kakaoDb = KakaoDB()` 다음 | `ex.ExDiagnostics.start({ KakaoDB.resolveBotUserId { sql -> kakaoDb.connection.rawQuery(sql, null) } })` — referer·recipient_id 다시 읽기, 카카오톡 상태 기록 |
 | `DBObserver.kt` | 폴링 태스크의 `val desired = …` | 값을 `ex.Realtime.effectiveDelay(…)` 로 감쌈 |

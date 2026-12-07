@@ -42,13 +42,14 @@ class MemberEventsTest {
     private inner class FakeDb {
         var members: List<Map<String, String?>> = emptyList()
         var chats: List<Map<String, String?>> = listOf(mapOf("id" to chat.toString()))
-        var failMembers = false
+        var failWith: RuntimeException? = null
+        var failChats = false
         val calls = mutableListOf<Pair<String, List<String?>?>>()
         val query: RoomQuery = { sql, args ->
             calls += sql to args?.toList()
             when (sql) {
-                MemberWatch.MEMBER_SQL -> if (failMembers) throw IllegalStateException("db locked") else members
-                MemberWatch.CHATS_SQL -> chats
+                MemberWatch.MEMBER_SQL -> failWith?.let { throw it } ?: members
+                MemberWatch.CHATS_SQL -> if (failChats) throw IllegalStateException("db locked") else chats
                 else -> error("unexpected sql")
             }
         }
@@ -208,13 +209,15 @@ class MemberEventsTest {
         endpoint: String = "",
         ticker: ManualTicker = ManualTicker(),
         sent: Sent = Sent(),
-        failingHook: Boolean = false
+        failingHook: Boolean = false,
+        deliver: (Runnable) -> Boolean = { it.run(); true }
     ) = MemberEventsControl(
         env = env::get,
         stateFile = { MemberEventsControl.stateFileIn(dir) },
         endpoint = { endpoint },
         ticker = ticker,
-        webhook = { url, body -> if (failingHook) error("refused") else sent.hooks += url to body }
+        webhook = { url, body -> if (failingHook) error("refused") else sent.hooks += url to body },
+        deliver = deliver
     )
 
     @Test
@@ -278,9 +281,14 @@ class MemberEventsTest {
         assertNull(ticker.task)
         control.start(FakeDb().query, { _, _ -> arrayOf("r") }, decrypt, {})
         assertTrue(ticker.task != null)
-        // 다시 켜면 이전 예약을 멈추고 새로 건다
+        // 같은 값으로 다시 켜면 아무것도 다시 시작하지 않는다
+        control.setEnabled(true)
+        assertEquals(0, ticker.cancels)
+        // 껐다 켜면 멈추고 새로 건다
+        control.setEnabled(false)
         control.setEnabled(true)
         assertEquals(1, ticker.cancels)
+        assertTrue(ticker.task != null)
 
         File(dir, MemberEventsControl.STATE_FILE).writeText("off\n")
         assertFalse(control(dir = dir).enabled)
@@ -298,7 +306,8 @@ class MemberEventsTest {
             stateFile = { error("no work dir") },
             endpoint = { "" },
             ticker = ManualTicker(),
-            webhook = { _, _ -> }
+            webhook = { _, _ -> },
+            deliver = { false }
         )
         assertFalse(broken.enabled)
         assertFalse(broken.setEnabled(true))
@@ -315,11 +324,17 @@ class MemberEventsTest {
         control.setEnabled(true)
         db.members = listOf(row("1", "enc:a"))
         ticker.fire()
-        db.failMembers = true
+        db.failWith = IllegalStateException("closed")
         ticker.fire()
-        assertEquals("IllegalStateException", control.lastError)
-        assertEquals("IllegalStateException", control.info().jsonObject["error"]!!.jsonPrimitive.content)
-        db.failMembers = false
+        assertEquals("db: IllegalStateException", control.lastError)
+        assertEquals("db: IllegalStateException", control.info().jsonObject["error"]!!.jsonPrimitive.content)
+        db.failWith = android.database.sqlite.SQLiteException("locked")
+        ticker.fire()
+        assertEquals("db: SQLiteException", control.lastError)
+        db.failWith = IndexOutOfBoundsException()
+        ticker.fire()
+        assertEquals("unexpected: IndexOutOfBoundsException", control.lastError)
+        db.failWith = null
         db.members = listOf(row("1", "enc:b"))
         ticker.fire()
         assertNull(control.lastError)
@@ -338,6 +353,118 @@ class MemberEventsTest {
         control.setEnabled(true)
         assertEquals(1500L, ticker.interval)
         assertEquals("1500", control.info().jsonObject["interval_ms"]!!.jsonPrimitive.content)
+    }
+
+    // ── 리뷰 반영: 복호화 실패, 기준 보존, 세대, 큐, 종료 ─────────────
+
+    @Test
+    fun passThroughDecryptionIsTreatedAsFailure() {
+        val db = FakeDb()
+        // upstream KakaoDecrypt 처럼 실패하면 입력을 그대로 돌려준다
+        val passThrough: (Int, String) -> String = { enc, text -> if (text.startsWith("bad")) text else "$enc/$text" }
+        val watch = MemberWatch(db.query, { _, _ -> arrayOf("r") }, passThrough) { 1L }
+        db.members = listOf(row("1", "a"), row("2", "plain0", enc = "0"), row("3", "c"))
+        watch.scan()
+        db.members = listOf(row("1", "bad1"), row("2", "plain1", enc = "0"), row("3", "d"))
+        val users = watch.scan().map { Json.parseToJsonElement(it).jsonObject["user_id"]!!.jsonPrimitive.content }
+        // enc=0 이면 입력이 곧 평문이라 그대로 쓴다
+        assertEquals(listOf("2", "3"), users)
+    }
+
+    @Test
+    fun aFailedRoomLookupKeepsTheBaselineSoTheChangeIsFoundAgain() {
+        val db = FakeDb()
+        db.members = listOf(row("1", "enc:a"))
+        val watch = watch(db)
+        watch.scan()
+        db.members = listOf(row("1", "enc:b"))
+        db.failChats = true
+        assertTrue(runCatching { watch.scan() }.isFailure)
+        db.failChats = false
+        assertEquals(1, watch.scan().size)
+        assertEquals(emptyList<String>(), watch.scan())
+    }
+
+    @Test
+    fun nothingIsSentForAScanStartedBeforeDisabling() {
+        val db = FakeDb()
+        val ticker = ManualTicker()
+        val sent = Sent()
+        val queued = mutableListOf<Runnable>()
+        val control = control(endpoint = "http://127.0.0.1:9/hook", ticker = ticker, sent = sent,
+            deliver = { queued += it; true })
+        control.start(db.query, { _, _ -> arrayOf("r") }, decrypt, { sent.ws += it })
+        control.setEnabled(true)
+        val gen = control.generation
+        db.members = listOf(row("1", "enc:a"))
+        ticker.fire()
+        db.members = listOf(row("1", "enc:b"))
+        ticker.fire()
+        assertEquals(1, sent.ws.size)
+        assertEquals(1, queued.size)
+
+        // 끈 뒤에 도착한 webhook 작업과, 끄기 전에 시작한 감지는 내보내지 않는다
+        control.setEnabled(false)
+        queued.single().run()
+        assertEquals(emptyList<Pair<String, String>>(), sent.hooks)
+        val watch = watch(db)
+        watch.scan()
+        db.members = listOf(row("1", "enc:c"))
+        control.tick(watch, gen)
+        assertEquals(1, sent.ws.size)
+        assertEquals(1L, control.events)
+    }
+
+    @Test
+    fun aFullWebhookQueueDropsAndCounts() {
+        val db = FakeDb()
+        val ticker = ManualTicker()
+        val control = control(endpoint = "http://127.0.0.1:9/hook", ticker = ticker, deliver = { false })
+        control.start(db.query, { _, _ -> arrayOf("r") }, decrypt, {})
+        control.setEnabled(true)
+        db.members = listOf(row("1", "enc:a"))
+        ticker.fire()
+        db.members = listOf(row("1", "enc:b"))
+        ticker.fire()
+        assertEquals(1L, control.webhookDrops)
+        assertEquals("1", control.info().jsonObject["webhook_drops"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun shutdownStopsAndEnablingDoesNotRestartUntilStartedAgain() {
+        val ticker = ManualTicker()
+        val control = control(ticker = ticker)
+        control.start(FakeDb().query, { _, _ -> arrayOf("r") }, decrypt, {})
+        control.setEnabled(true)
+        control.shutdown()
+        assertNull(ticker.task)
+        control.setEnabled(false)
+        control.setEnabled(true)
+        assertNull(ticker.task)
+        control.start(FakeDb().query, { _, _ -> arrayOf("r") }, decrypt, {})
+        assertTrue(ticker.task != null)
+    }
+
+    @Test
+    fun aStateFileThatCannotBeRemovedIsReportedAsNotSaved() {
+        val dir = tempDir("member-events")
+        // 상태 파일 자리에 비어 있지 않은 폴더 — 쓰지도 지우지도 못한다
+        File(File(dir, MemberEventsControl.STATE_FILE), "x").apply { parentFile!!.mkdirs(); writeText("x") }
+        val control = control(dir = dir)
+        assertFalse(control.setEnabled(true))
+        assertFalse(control.setEnabled(false))
+    }
+
+    @Test
+    fun boundedWorkerRejectsWhenFull() {
+        val worker = BoundedWorker("member-events-worker-test", 1)
+        val release = CountDownLatch(1)
+        val started = CountDownLatch(1)
+        assertTrue(worker(Runnable { started.countDown(); release.await(5, TimeUnit.SECONDS) }))
+        assertTrue(started.await(5, TimeUnit.SECONDS))
+        assertTrue(worker(Runnable {}))
+        assertFalse(worker(Runnable {}))
+        release.countDown()
     }
 
     // ── HTTP ─────────────────────────────────────────────────────
@@ -467,7 +594,7 @@ class MemberEventsTest {
         val watch = watch(db)
         watch.scan()
         db.members = listOf(row("1", "enc:b"))
-        defaults.tick(watch)
+        defaults.tick(watch, defaults.generation)
         assertEquals(1L, defaults.events)
     }
 }

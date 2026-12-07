@@ -21,7 +21,11 @@ import party.qwer.iris.Configurable
 import party.qwer.iris.WorkDirs
 import party.qwer.iris.model.ApiResponse
 import java.io.File
+import android.database.SQLException
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
 /**
@@ -41,7 +45,8 @@ object MemberEvents : MemberEventsControl(
     stateFile = { MemberEventsControl.stateFileIn(WorkDirs.sub("")) },
     endpoint = { Configurable.webServerEndpoint },
     ticker = DaemonTicker("Iris-MemberEvents"),
-    webhook = JsonWebhook
+    webhook = JsonWebhook,
+    deliver = BoundedWorker("Iris-MemberEvents-Webhook", MemberEventsControl.WEBHOOK_QUEUE)
 )
 
 /** 한 사람의 닉네임 열 — 복호화하지 않은 값. */
@@ -66,7 +71,12 @@ class MemberWatch(
         baseline = null
     }
 
-    /** 한 번 읽고 비교한다. 첫 번째(또는 [reset] 뒤) 읽기는 기준만 잡는다. @return 보낼 프레임들 */
+    /**
+     * 한 번 읽고 비교한다. 첫 번째(또는 [reset] 뒤) 읽기는 기준만 잡는다. @return 보낼 프레임들
+     *
+     * 프레임을 모두 만든 뒤에만 직전 값을 바꾼다 — 방 조회가 실패해 예외가 나면 직전 값이 그대로 남아,
+     * 다음 읽기에서 같은 변경을 다시 찾는다.
+     */
     @Synchronized
     fun scan(): List<String> {
         val current = LinkedHashMap<Pair<String, String>, StoredNick>()
@@ -78,8 +88,10 @@ class MemberWatch(
             current[link to user] = StoredNick(row["enc"]?.toIntOrNull() ?: 0, row["nickname"])
         }
         val before = baseline
-        baseline = current
-        if (before == null) return emptyList()
+        if (before == null) {
+            baseline = current
+            return emptyList()
+        }
         val now = clock()
         val frames = ArrayList<String>()
         for ((key, nick) in current) {
@@ -90,13 +102,24 @@ class MemberWatch(
             if (from == null || to == null || from == to) continue
             frames += framesFor(key.first, key.second, from, to, now)
         }
+        baseline = current
         return frames
     }
 
-    /** 복호화한 닉네임. 비었거나 복호화하지 못하면 null — 암호문을 이름으로 내보내지 않는다. */
+    /**
+     * 복호화한 닉네임. 비었거나 복호화하지 못하면 null — 암호문을 이름으로 내보내지 않는다.
+     *
+     * upstream `KakaoDecrypt.decrypt` 는 실패해도 예외 대신 입력을 그대로 돌려준다(pass-through). 그래서
+     * `enc` 가 0 이 아닌데 결과가 입력과 같으면 실패로 본다. 예외도 실패다.
+     */
     private fun plain(nick: StoredNick): String? {
         val cipher = nick.cipher?.takeIf { it.isNotEmpty() } ?: return null
-        return runCatching { decrypt(nick.enc, cipher) }.getOrNull()?.takeIf { it.isNotEmpty() }
+        val text = try {
+            decrypt(nick.enc, cipher)
+        } catch (e: Exception) {
+            return null
+        }
+        return text.takeIf { it.isNotEmpty() && (nick.enc == 0 || it != cipher) }
     }
 
     /** 오픈채팅 링크 하나에 연결된 방마다 프레임 하나. */
@@ -138,6 +161,25 @@ class MemberWatch(
 /** (간격 ms, 할 일) 을 반복 실행하고, 실행하면 멈추는 손잡이를 돌려준다. */
 typealias Ticker = (Long, Runnable) -> Runnable
 
+/**
+ * 크기를 제한한 작업 큐 하나와 데몬 스레드 하나. 큐가 가득 차면 받지 않고 false 를 돌려준다 —
+ * 느리거나 닿지 않는 webhook 이 감지 스레드를 막지 못하게 한다.
+ */
+class BoundedWorker(threadName: String, capacity: Int) : (Runnable) -> Boolean {
+    private val executor = ThreadPoolExecutor(
+        1, 1, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue(capacity),
+        { task -> Thread(task, threadName).apply { isDaemon = true } },
+        ThreadPoolExecutor.AbortPolicy()
+    )
+
+    override fun invoke(task: Runnable): Boolean = try {
+        executor.execute(task)
+        true
+    } catch (e: RejectedExecutionException) {
+        false
+    }
+}
+
 /** 실제 [Ticker] — 데몬 스레드 하나. 스레드는 처음 예약할 때 만들어진다. */
 class DaemonTicker(private val threadName: String) : Ticker {
     private val executor by lazy {
@@ -154,17 +196,24 @@ class DaemonTicker(private val threadName: String) : Ticker {
 /**
  * 켜고 끄기, 상태 파일, 주기 실행, 내보내기.
  *
+ * 켜고 끌 때마다 세대([generation])를 올린다. 감지·전송은 시작할 때의 세대를 들고 다니다가 내보내기 직전에
+ * 지금 세대와 같은지 본다 — 끈 뒤에는 진행 중이던 감지가 `/ws` 로 프레임을 보내지 않는다. `/ws` 전송은
+ * 같은 잠금 안에서 확인과 함께 한다(브로드캐스트는 막히지 않는다). webhook 은 따로 큐에 넣어 보내고, 보내기
+ * 직전에 세대를 확인한다(이미 보내는 중인 요청 하나는 끝까지 간다).
+ *
  * @param env 환경변수 — `IRIS_MEMBER_EVENTS_MS`(읽는 간격)
  * @param stateFile 켜짐 상태를 저장할 파일. null 이면 저장하지 못한다(다시 시작하면 꺼짐)
  * @param endpoint webhook 주소 (`Configurable.webServerEndpoint`). 비었으면 보내지 않는다
  * @param webhook (주소, JSON) 을 POST 한다
+ * @param deliver webhook 보내기를 감지 스레드 밖에서 실행한다. 받지 못하면(큐가 가득 참) false
  */
 open class MemberEventsControl(
     env: (String) -> String?,
     private val stateFile: () -> File?,
     private val endpoint: () -> String,
     private val ticker: Ticker,
-    private val webhook: (String, String) -> Unit
+    private val webhook: (String, String) -> Unit,
+    private val deliver: (Runnable) -> Boolean
 ) {
     val intervalMs: Long = parseInterval(env("IRIS_MEMBER_EVENTS_MS"))
 
@@ -176,10 +225,23 @@ open class MemberEventsControl(
 
     @Volatile
     private var running: Runnable? = null
+
+    @Volatile
+    private var shutDown = false
+
     private var enabledValue: Boolean? = null
+
+    /** 켜고 끌 때마다 오른다. 다른 세대의 감지·전송은 내보내지 않는다. */
+    @Volatile
+    var generation: Long = 0
+        private set
 
     @Volatile
     var events: Long = 0
+        private set
+
+    @Volatile
+    var webhookDrops: Long = 0
         private set
 
     @Volatile
@@ -206,55 +268,86 @@ open class MemberEventsControl(
     ) {
         watch = MemberWatch(query, chatInfo, decrypt, clock)
         this.broadcast = broadcast
+        shutDown = false
         ExInfoSections.register("member_events") { info() }
         apply()
     }
 
-    /** `POST /config/memberevents` — 상태를 저장하고 바로 적용한다. @return 저장했으면 true */
+    /**
+     * `POST /config/memberevents` — 상태를 저장하고, 바뀌었을 때만 다시 시작한다(같은 값이면 기준을 버리지 않는다).
+     * @return 저장했으면 true
+     */
     @Synchronized
     fun setEnabled(value: Boolean): Boolean {
+        val changed = enabled != value
         enabledValue = value
         val saved = writeState(value)
-        apply()
+        if (changed) apply()
         return saved
     }
 
+    /** 데몬을 멈출 때 (Main 의 작업자 중지·종료 훅). 다시 [start] 하기 전에는 켜도 돌지 않는다. */
     @Synchronized
-    fun stop() {
+    fun shutdown() {
+        shutDown = true
+        cancel()
+    }
+
+    private fun cancel() {
+        generation++
         running?.run()
         running = null
     }
 
-    /** 켜져 있고 시작됐으면 주기 실행, 아니면 멈춤. 켤 때마다 직전 값을 잊고 새로 기준을 잡는다. */
+    /** 켜져 있고 시작됐으면 주기 실행, 아니면 멈춤. 다시 걸 때마다 직전 값을 잊고 새로 기준을 잡는다. */
     private fun apply() {
-        stop()
+        cancel()
         val current = watch
-        if (!enabled || current == null) return
+        if (!enabled || current == null || shutDown) return
         current.reset()
-        running = ticker(intervalMs, Runnable { tick(current) })
+        val gen = generation
+        running = ticker(intervalMs, Runnable { tick(current, gen) })
     }
 
     /** 한 번 읽고 바뀐 것을 내보낸다. 실패해도 다음 주기에 다시 읽는다. */
-    internal fun tick(current: MemberWatch) {
+    internal fun tick(current: MemberWatch, gen: Long) {
         val frames = try {
             current.scan().also { lastError = null }
-        } catch (e: Exception) {
-            lastError = e.javaClass.simpleName
-            System.err.println("MemberEvents: scan failed: ${e.javaClass.simpleName}")
-            emptyList()
+        } catch (e: SQLException) {
+            failed("db", e)
+        } catch (e: IllegalStateException) {
+            // 닫힌 연결 등 — 다음 주기에 다시 읽는다.
+            failed("db", e)
+        } catch (e: RuntimeException) {
+            // 예상하지 못한 오류. 주기 실행이 멈추지 않도록 잡되 따로 표시한다.
+            failed("unexpected", e)
         }
         lastScanAtMs = System.currentTimeMillis()
         if (frames.isEmpty()) return
-        events += frames.size
-        println("MemberEvents: ${frames.size} profile change(s)")
+        val sent = synchronized(this) {
+            if (gen != generation) return
+            for (frame in frames) runCatching { broadcast(frame) }
+            events += frames.size
+            frames.size
+        }
+        println("MemberEvents: $sent profile change(s)")
         val url = endpoint()
+        if (url.isEmpty()) return
         for (frame in frames) {
-            runCatching { broadcast(frame) }
-            if (url.isNotEmpty()) {
-                runCatching { webhook(url, frame) }.onFailure {
-                    System.err.println("MemberEvents: webhook failed: ${it.javaClass.simpleName}")
-                }
-            }
+            if (!deliver(Runnable { post(url, frame, gen) })) webhookDrops++
+        }
+    }
+
+    private fun failed(kind: String, e: Exception): List<String> {
+        lastError = "$kind: ${e.javaClass.simpleName}"
+        System.err.println("MemberEvents: scan failed ($lastError)")
+        return emptyList()
+    }
+
+    private fun post(url: String, frame: String, gen: Long) {
+        if (gen != generation) return
+        runCatching { webhook(url, frame) }.onFailure {
+            System.err.println("MemberEvents: webhook failed: ${it.javaClass.simpleName}")
         }
     }
 
@@ -264,6 +357,7 @@ open class MemberEventsControl(
         put("interval_ms", intervalMs)
         put("tracked", watch.let { if (it == null) 0 else it.tracked })
         put("events", events)
+        put("webhook_drops", webhookDrops)
         put("last_scan_at_ms", lastScanAtMs.takeIf { it > 0 })
         put("error", lastError)
     }
@@ -273,12 +367,13 @@ open class MemberEventsControl(
         file != null && file.isFile && file.readText().trim() == "on"
     }.getOrDefault(false)
 
+    /** 켜면 파일에 `on`, 끄면 파일을 지운다. 지우지 못해 파일이 남으면 저장하지 못한 것이다. */
     private fun writeState(value: Boolean): Boolean = runCatching {
         val file = stateFile()
         if (file != null) {
             if (value) file.writeText("on\n") else file.delete()
         }
-        file != null
+        file != null && file.exists() == value
     }.getOrElse {
         System.err.println("MemberEvents: could not save state: ${it.javaClass.simpleName}")
         false
@@ -302,6 +397,9 @@ open class MemberEventsControl(
     companion object {
         const val DEFAULT_INTERVAL_MS = 3000L
         const val MIN_INTERVAL_MS = 500L
+
+        /** webhook 큐에 쌓아 둘 수 있는 프레임 수. 넘치면 버리고 `webhook_drops` 에 센다. */
+        const val WEBHOOK_QUEUE = 100
         internal const val STATE_FILE = "member_events"
 
         /** `IRIS_MEMBER_EVENTS_MS` — 500ms 미만이거나 숫자가 아니면 기본값. */

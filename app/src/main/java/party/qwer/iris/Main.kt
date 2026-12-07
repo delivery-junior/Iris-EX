@@ -63,6 +63,7 @@ class Main {
                     runCatching { dbObserver.stopPolling() }
                     runCatching { imageDeleter.stopDeletion() }
                     runCatching { Replier.stop() }
+                    party.qwer.iris.ex.MemberEvents.shutdown() // [EX] 닉네임 변경 감지 멈춤
                 }
 
                 if (!server.start()) {
@@ -75,6 +76,7 @@ class Main {
                         println("Iris: Shutting down...")
                         runCatching { dbObserver.stopPolling() }
                         runCatching { imageDeleter.stopDeletion() }
+                        party.qwer.iris.ex.MemberEvents.shutdown() // [EX] 닉네임 변경 감지 멈춤
                         runCatching { server.stop() }
                         runCatching { kakaoDb.closeConnection() }
                         println("Iris: Shutdown complete.")
