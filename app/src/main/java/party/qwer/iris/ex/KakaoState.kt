@@ -89,11 +89,7 @@ open class KakaoWatch(
      */
     fun checkProcess(): Boolean {
         val known = synchronized(this) { last?.proc } ?: return false
-        val start = try {
-            startOf(known.pid)
-        } catch (e: Exception) {
-            null
-        }
+        val start = runCatching { startOf(known.pid) }.getOrNull()
         // 둘 다 null(stat 을 못 읽음)이면 여기서는 판단하지 않는다 — 정기 확인이 본다.
         if (start == known.startMs) return false
         poll()

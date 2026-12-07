@@ -121,11 +121,7 @@ open class SenderTracker(
         val changed = before != (referer to botId)
         log("SenderState: refresh ($reason) referer=${describe(referer)} changed=$changed")
         for (listener in refreshListeners) {
-            try {
-                listener(reason)
-            } catch (e: Exception) {
-                log("SenderState: refresh listener failed: $e")
-            }
+            runCatching { listener(reason) }.onFailure { log("SenderState: refresh listener failed: $it") }
         }
         return changed
     }

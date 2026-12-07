@@ -28,9 +28,7 @@ object ExInfoSections {
     fun snapshot(): Map<String, JsonElement> {
         val current = synchronized(this) { providers.toList() }
         return current.associate { (name, provider) ->
-            name to try {
-                provider()
-            } catch (e: Exception) {
+            name to runCatching { provider() }.getOrElse { e ->
                 buildJsonObject { put("error", JsonPrimitive(e.toString())) }
             }
         }
