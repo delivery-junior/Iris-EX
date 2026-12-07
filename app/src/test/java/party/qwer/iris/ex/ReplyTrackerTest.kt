@@ -537,4 +537,31 @@ class ReplyTrackerTest {
         SweepTimer(5).invoke(Runnable { ticks.countDown() })
         assertTrue(ticks.await(5, TimeUnit.SECONDS))
     }
+
+    @Test
+    fun responseShapesRoundTripAndOptionalFieldsMayBeAbsent() {
+        val status = ReplyStatus(id = "r1", type = "text", room = CHAT, state = "pending", requested_at_ms = 1)
+        assertEquals(
+            """{"id":"r1","type":"text","room":"$CHAT","state":"pending","requested_at_ms":1}""",
+            Json.encodeToString(ReplyStatus.serializer(), status)
+        )
+        assertEquals(status, Json.decodeFromString(ReplyStatus.serializer(), Json.encodeToString(ReplyStatus.serializer(), status)))
+        assertFalse(status.late)
+
+        val path = ExSendPathInfo(
+            status = "ok", pending = 0, consecutive_timeouts = 0, consecutive_failures = 0,
+            delivered = 0, timeouts = 0, failures = 0
+        )
+        assertNull(path.last_error)
+        val send = ExSendInfo(
+            confirm_timeout_ms = 10_000, queue_timeout_ms = 60_000, degraded_after = 3, queue_length = 0,
+            text = path, media = path, unattributed_failures = 0
+        )
+        assertEquals(send, testTracker(clock).info())
+        assertEquals(send, Json.decodeFromString(ExSendInfo.serializer(), Json.encodeToString(ExSendInfo.serializer(), send)))
+        assertEquals(
+            ReplyEvent("reply", status),
+            Json.decodeFromString(ReplyEvent.serializer(), """{"ex_event":"reply","reply":{"id":"r1","type":"text","room":"$CHAT","state":"pending","requested_at_ms":1}}""")
+        )
+    }
 }

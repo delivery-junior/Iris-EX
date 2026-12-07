@@ -115,6 +115,10 @@ class ReplyApiTest {
                 assertEquals(entry.id, reply["id"]!!.jsonPrimitive.content)
                 assertEquals("failed", reply["state"]!!.jsonPrimitive.content)
             }
+            // 클라이언트가 닫으면 구독이 풀린다.
+            withTimeout(10_000) {
+                while (tracker.events.subscriberCount != 0) delay(10)
+            }
         }
     }
 }

@@ -9,8 +9,8 @@ import io.ktor.server.routing.get
 import io.ktor.server.util.getOrFail
 import io.ktor.server.websocket.webSocket
 import io.ktor.websocket.send
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.consumeEach
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -335,20 +335,20 @@ open class ReplyTracker(
      * @return 추적 항목. 모르는 `type` 이면 null (upstream 이 오류로 답한다)
      */
     @Synchronized
-    fun begin(type: String, room: String, data: JsonElement): TrackedReply? = try {
-        val path = pathOf(type)
-        if (path == null) {
+    fun begin(type: String, room: String, data: JsonElement): TrackedReply? =
+        runCatching { track(type, room, data) }.getOrElse {
+            // 추적이 망가져도 /reply 는 upstream 처럼 답해야 한다.
+            System.err.println("Replies: could not track /reply (${it.javaClass.simpleName}) — replying without an id")
             null
-        } else {
-            val text = if (path == SendPath.TEXT) (data as? JsonPrimitive)?.content.orEmpty() else ""
-            val entry = TrackedReply(UUID.randomUUID().toString(), type, path, room, TextPrint.of(text), clock())
-            entries[entry.id] = entry
-            prune(entry.requestedAtMs)
-            entry
         }
-    } catch (e: Exception) {
-        System.err.println("Replies: could not track /reply (${e.javaClass.simpleName}) — replying without an id")
-        null
+
+    private fun track(type: String, room: String, data: JsonElement): TrackedReply? {
+        val path = pathOf(type) ?: return null
+        val text = if (path == SendPath.TEXT) (data as? JsonPrimitive)?.content.orEmpty() else ""
+        val entry = TrackedReply(UUID.randomUUID().toString(), type, path, room, TextPrint.of(text), clock())
+        entries[entry.id] = entry
+        prune(entry.requestedAtMs)
+        return entry
     }
 
     /** `/reply` 가 큐에 넣고 답하는 순간. upstream 응답에 `ex_request_id` 만 더한 본문을 돌려준다. */
@@ -428,20 +428,22 @@ open class ReplyTracker(
 
     @Synchronized
     fun observe(read: (String) -> String?) {
-        try {
-            if (entries.values.none(TrackedReply::awaiting)) return
-            val row = ObservedRow(read, botId(), decrypt)
-            if (!row.mine) return
-            val entry = entries.values.firstOrNull { it.awaiting() && it.matches(row) } ?: return
-            val now = clock()
-            entry.late = entry.state == ReplyState.TIMEOUT
-            entry.logId = row.logId
-            health.getValue(entry.path).delivered(now)
-            resolve(entry, ReplyState.DELIVERED, now, null)
-        } catch (e: Exception) {
+        runCatching { confirm(read) }.onFailure {
             // DB 감시를 멈추게 해서는 안 된다 — 이 행은 확인하지 못한 것으로 둔다.
-            System.err.println("Replies: could not check a row (${e.javaClass.simpleName})")
+            System.err.println("Replies: could not check a row (${it.javaClass.simpleName})")
         }
+    }
+
+    private fun confirm(read: (String) -> String?) {
+        if (entries.values.none(TrackedReply::awaiting)) return
+        val row = ObservedRow(read, botId(), decrypt)
+        if (!row.mine) return
+        val entry = entries.values.firstOrNull { it.awaiting() && it.matches(row) } ?: return
+        val now = clock()
+        entry.late = entry.state == ReplyState.TIMEOUT
+        entry.logId = row.logId
+        health.getValue(entry.path).delivered(now)
+        resolve(entry, ReplyState.DELIVERED, now, null)
     }
 
     /** 기한이 지난 `pending` 을 `timeout` 으로 바꾸고 오래된 항목을 잊는다. 1초마다, 그리고 조회할 때 돈다. */
@@ -555,10 +557,13 @@ object ReplyApi {
             }
         }
         // upstream /ws 의 `{msg, room, sender, json}` 형식을 깨지 않도록 결과 이벤트는 따로 낸다.
+        // 클라이언트가 닫으면(incoming 이 끝나면) 구독을 푼다. 받은 프레임은 쓰지 않는다.
         route.webSocket(EVENTS_PATH) {
             val sub = tracker.events.subscribe()
-            coroutineContext[Job]!!.invokeOnCompletion { tracker.events.unsubscribe(sub) }
-            sub.channel.consumeEach { send(it) }
+            val forward = launch { sub.channel.consumeEach { send(it) } }
+            incoming.consumeEach { }
+            forward.cancel()
+            tracker.events.unsubscribe(sub)
         }
     }
 }
