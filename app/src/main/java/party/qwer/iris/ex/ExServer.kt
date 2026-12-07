@@ -237,7 +237,7 @@ class ExDeps(
 
 object ExVersion {
     const val NAME = "Iris-EX"
-    const val VERSION = "0.2.0"
+    const val VERSION = "0.3.0"
 }
 
 @Serializable
