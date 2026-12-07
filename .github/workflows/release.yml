@@ -1,6 +1,7 @@
 name: release
 
-# 태그 ex-v* 를 push 하면 APK 를 빌드해 GitHub 릴리스에 올립니다.
+# 태그 ex-v* 를 push 하면 APK 를 빌드해 GitHub 릴리스 **초안(draft)** 을 만듭니다.
+# 공개는 저장소 관리자가 릴리스 화면에서 직접 누릅니다 (docs/RELEASING.md).
 on:
   push:
     tags: ['ex-v*']
@@ -34,6 +35,14 @@ jobs:
             echo "::error::tag $TAG does not match ExVersion.VERSION $version"
             exit 1
           fi
+      - name: Release notes must exist
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [ ! -s "docs/releases/$TAG.md" ]; then
+            echo "::error::docs/releases/$TAG.md is missing or empty"
+            exit 1
+          fi
       - run: ./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon
       - name: Checksums
         run: |
@@ -49,4 +58,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" output/Iris-EX.apk output/Iris-EX.apk.SHA256 output/Iris-EX.apk.MD5 --title "$TAG" --generate-notes
+        # 초안 + 미리 보기(pre-release). 본문은 docs/releases/<태그>.md 이고, 그 뒤에 GitHub 가 만든 PR 목록이 붙습니다.
+        run: >-
+          gh release create "$TAG"
+          output/Iris-EX.apk output/Iris-EX.apk.SHA256 output/Iris-EX.apk.MD5
+          --verify-tag --draft --prerelease
+          --title "Iris-EX ${TAG#ex-v}"
+          --notes-file "docs/releases/$TAG.md"
+          --generate-notes

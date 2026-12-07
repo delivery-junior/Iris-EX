@@ -28,8 +28,10 @@
 > the values text replies depend on when they may have gone stale, and keeps size-limited log files. Upstream changes
 > are merged daily by an automated pull request. Documentation is in Korean; issues in English are welcome.
 
-**상태: 0.1.0 미리 보기(pre-release, 2026-12-07).** [Releases](https://github.com/delivery-junior/Iris-EX/releases/tag/ex-v0.1.0)
-에서 `Iris-EX.apk` 를 받을 수 있습니다. 단위 테스트와 APK 빌드는 CI 에서 확인합니다. 실시간 감지·인증·TLS·대시보드는
+**상태: 미리 보기(pre-release).** [Releases](https://github.com/delivery-junior/Iris-EX/releases)
+에서 `Iris-EX.apk` 를 받을 수 있습니다. 최신 판은 0.2.0 이고, 0.2.0 이 공개되기 전에는 아래 0.2.0 주소가 404 이니
+[0.1.0](https://github.com/delivery-junior/Iris-EX/releases/tag/ex-v0.1.0) 을 쓰세요 ([릴리스 내는 법](docs/RELEASING.md)).
+단위 테스트와 APK 빌드는 CI 에서 확인합니다. 실시간 감지·인증·TLS·대시보드는
 redroid 14 (x86_64) 에서 가짜 카카오톡 데이터로 확인했습니다 ([기기 검증](docs/VERIFICATION.md)). 보낸 결과 확인과
 답장 진단(referer·recipient_id 다시 읽기, 카카오톡 상태 기록, 로그 파일)은 **단위 테스트로만** 확인했고 기기에서는
 돌려 보지 않았습니다. 로그인한 진짜 카카오톡, ARM64, 실제 기기에서의 확인은 아직 남아 있습니다 — 진행 상황은
@@ -64,8 +66,8 @@ Iris 를 이미 쓰고 있다면 APK 만 바꾸면 됩니다.
 ```bash
 # 1. APK 를 받아 확인하고 기기에 올립니다
 #    체크섬이 맞을 때만 올립니다 (출처 증명 확인법은 SECURITY.md 의 "배포본 검증")
-curl -fLO https://github.com/delivery-junior/Iris-EX/releases/download/ex-v0.1.0/Iris-EX.apk
-curl -fLO https://github.com/delivery-junior/Iris-EX/releases/download/ex-v0.1.0/Iris-EX.apk.SHA256
+curl -fLO https://github.com/delivery-junior/Iris-EX/releases/download/ex-v0.2.0/Iris-EX.apk
+curl -fLO https://github.com/delivery-junior/Iris-EX/releases/download/ex-v0.2.0/Iris-EX.apk.SHA256
 sha256sum -c Iris-EX.apk.SHA256 && adb push Iris-EX.apk /data/local/tmp/Iris.apk
 
 # 2. 실행합니다 (root 필요). 출력은 버려도 로그는 <작업 폴더>/logs/iris.log 에 남습니다.
@@ -86,7 +88,9 @@ curl "http://<기기 IP>:3000/healthz?deep=1"                           # 보내
 `iris_control install`(·`iris_control.ps1 install`, 기기 안 Termux 에서는 `iris_control_termux install`)도 위와 같은
 Iris-EX 릴리스 APK 를 받아 MD5 를 맞춰 보고 `/data/local/tmp/Iris.apk` 로 올립니다. 다른 판이나 직접 빌드한 APK 를
 올리려면 주소를 바꿉니다: `IRIS_APK_URL=<APK 주소> ./iris_control install` (같은 자리에 `<APK 주소>.MD5` 가 있어야
-확인합니다. 없으면 확인 없이 올립니다 — upstream 과 같은 동작).
+확인합니다. 없으면 확인 없이 올립니다 — upstream 과 같은 동작). 스크립트의 기본 주소는 `ex-v0.2.0` 이라 0.2.0 이
+공개되기 전에는 404 입니다. 그때는 `IRIS_APK_URL=https://github.com/delivery-junior/Iris-EX/releases/download/ex-v0.1.0/Iris-EX.apk`
+를 주세요.
 
 redroid 설치, 카카오톡 설치, 봇 프로젝트 생성까지 한 번에 묶은 설치 도구는 별도 저장소에서 만들고 있습니다
 ([ROADMAP](docs/ROADMAP.md#통합-패키지)).
@@ -188,6 +192,7 @@ upstream 의 환경변수(`IRIS_CONFIG_PATH`, `IRIS_WORK_DIR`, `KAKAOTALK_APP_UI
 - [구조](docs/ARCHITECTURE.md) — Iris 가 메시지를 읽고 보내는 방법, 각 파일이 하는 일
 - [보안](docs/SECURITY.md) — 무엇을 막고 무엇은 막지 못하는지, 권장 배치
 - [upstream 따라가기](docs/UPSTREAM.md) — 합치는 규칙과 연결 지점 목록
+- [릴리스 내는 법](docs/RELEASING.md) — 버전 올리기, 태그, 초안, 공개
 - [기기 검증](docs/VERIFICATION.md) — 무엇을 어디서 확인했고 무엇이 아직 확인되지 않았는지
 - [로드맵](docs/ROADMAP.md) — 다음에 할 일
 - [upstream README 사본](docs/upstream/README.md)
