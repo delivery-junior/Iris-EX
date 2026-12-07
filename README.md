@@ -60,9 +60,9 @@
 
 ## 상태
 
-**미리 보기(pre-release)입니다.** [Releases](https://github.com/delivery-junior/Iris-EX/releases)
-에서 `Iris-EX.apk`를 받을 수 있습니다. 최신 판은 0.3.0이고, 0.3.0이 공개되기 전에는 아래 0.3.0 주소가 404이니
-[0.2.0](https://github.com/delivery-junior/Iris-EX/releases/tag/ex-v0.2.0)을 쓰세요 ([릴리스 내는 법](docs/RELEASING.md)).
+**정식 판으로 내고 있지만, 아직 모든 기능을 실제 환경에서 검증하지는 못했습니다.** 운영에 쓰기 전에 아래 검증 범위를 확인하세요.
+최신 판은 [0.3.0](https://github.com/delivery-junior/Iris-EX/releases/tag/ex-v0.3.0)이고, [Releases](https://github.com/delivery-junior/Iris-EX/releases)에서
+`Iris-EX.apk`를 받을 수 있습니다 ([릴리스 내는 법](docs/RELEASING.md)).
 단위 테스트와 APK 빌드는 CI에서 확인합니다. 실시간 감지·인증·TLS·대시보드는
 redroid 14 (x86_64)에서 가짜 카카오톡 데이터로 확인했습니다 ([기기 검증](docs/VERIFICATION.md)). 보낸 결과 확인과
 답장 진단(referer·recipient_id 다시 읽기, 카카오톡 상태 기록, 로그 파일), 전체 방 목록·멤버 역할, 닉네임 변경 이벤트는
@@ -98,9 +98,7 @@ curl "http://<기기 IP>:3000/healthz?deep=1"                           # 보내
 `iris_control install`(·`iris_control.ps1 install`, 기기 안 Termux에서는 `iris_control_termux install`)도 위와 같은
 Iris-EX 릴리스 APK를 받아 MD5를 맞춰 보고 `/data/local/tmp/Iris.apk`로 올립니다. 다른 판이나 직접 빌드한 APK를
 올리려면 주소를 바꿉니다: `IRIS_APK_URL=<APK 주소> ./iris_control install` (같은 자리에 `<APK 주소>.MD5`가 있어야
-확인합니다. 없으면 확인 없이 올립니다 — 원본 Iris 스크립트와 같은 동작). 스크립트의 기본 주소는 `ex-v0.3.0`이라 0.3.0이
-공개되기 전에는 404입니다. 그때는 `IRIS_APK_URL=https://github.com/delivery-junior/Iris-EX/releases/download/ex-v0.2.0/Iris-EX.apk`
-를 주세요.
+확인합니다. 없으면 확인 없이 올립니다 — 원본 Iris 스크립트와 같은 동작). 스크립트의 기본 주소는 `ex-v0.3.0`입니다.
 
 redroid 설치, 카카오톡 설치, 봇 프로젝트 생성까지 한 번에 묶은 설치 도구는 별도 저장소에서 만들고 있습니다
 ([ROADMAP](docs/ROADMAP.md#통합-패키지)).
