@@ -169,6 +169,8 @@ redroid 픽스처로도 돌리지 않았습니다.
   `SenderState.refresh("kakao:process")`, 답장 직전 확인으로도 잡힘. 가짜 `dumpsys package` 출력 해석
 - 로그 회전(크기·파일 수·가장 오래된 것 삭제·0600), 버퍼 상한과 `?since=` 페이지, `/ex/logs`·`/ex/sender/refresh` 는 토큰
   없이 401, referer 가 로그·`/ex/info` 어디에도 그대로 나오지 않음, 응답마다 `X-Request-Id`
+- `SenderState`·`KakaoState` 싱글턴을 어느 순서로 초기화해도 서로를 찾음 (새 클래스로더로 확인). 여러 줄 webhook 본문이
+  둘째 줄부터도 빠짐 (JDK·Android 의 출력 방식 둘 다)
 - `iris_control` 의 기동 명령이 펼쳐지는 모양(셸에서 `adb` 를 흉내 냄)과 리다이렉트·회전 명령을 리눅스 `sh` 로 실행
 - APK 빌드 (`assembleDebug`)
 

@@ -275,10 +275,26 @@ class SenderStateTest {
     }
 
     @Test
-    fun aFailingDbLookupIsLoggedAndIgnored() {
-        val sender = SenderTracker(sources = { emptyList() }, readReferer = { null }, log = { logs.add(it) })
-        sender.start { throw IllegalStateException("db closed") }
+    fun aFailingDbLookupIsLoggedAndRetriedLater() {
+        var lookups = 0
+        var result: () -> Long? = { throw IllegalStateException("db closed") }
+        val sender = SenderTracker(
+            sources = { emptyList() }, readReferer = { null }, clock = { now }, log = { logs.add(it) }, botIdRetryMs = 30_000
+        )
+        sender.start { lookups++; result() }
         assertEquals(5L, sender.botId(5L))
+        assertEquals(1, lookups)
+        // 간격 안에는 답장마다 DB 를 뒤지지 않는다
+        now += 10_000
+        assertEquals(5L, sender.botId(5L))
+        assertEquals(1, lookups)
+        // 간격이 지나면 다시 찾고, 찾으면 그 값
+        result = { 808L }
+        now += 30_000
+        assertEquals(808L, sender.botId(5L))
+        assertEquals(2, lookups)
+        assertEquals(808L, sender.botId(5L))
+        assertEquals(2, lookups)
         assertTrue(logs.any { it.contains("bot id lookup failed: java.lang.IllegalStateException: db closed") })
     }
 

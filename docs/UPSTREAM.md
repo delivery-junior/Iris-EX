@@ -33,7 +33,7 @@ upstream 파일에서 고친 곳 전부입니다. 충돌이 나면 이 표대로
 | `IrisServer.kt` | `routing {` 첫 줄 | `ex.ExServer.routes(this)` |
 | `IrisServer.kt` | `/dashboard` 의 `get` | `ex.ExServer.dashboardHtml()` 을 응답, upstream 화면은 `get("classic")` 으로 |
 | `IrisServer.kt` | `queryOne()` | `ex.QueryGuard.check(sql)` |
-| `IrisServer.kt` | `handleTextReply()` 의 `val referer = …` | 값을 `ex.SenderState.referer(notificationReferer)` 로 감쌈 |
+| `Replier.kt` | `sendMessageInternal()` 의 `putExtra("noti_referer", …)` | 값을 `ex.SenderState.referer(referer)` 로 감쌈 — 큐에서 꺼내 보내는 순간의 값 |
 | `Replier.kt` | `sendMessageInternal()` 의 `val recipientId = …` | 값을 `ex.SenderState.botId(Configurable.botId)` 로 감쌈 |
 | `iris_control` | `IRIS_START_COMMAND` | `> /dev/null` 대신 `/data/local/tmp/Iris.work/iris.out` 으로 (시작할 때 이전 것을 `iris.out.1` 로) |
 | `iris_control.ps1` | `Iris-Start` 의 `adb shell` | 같은 리다이렉트 (`iris_control_termux` 는 원래 `iris.log` 에 남기므로 그대로) |

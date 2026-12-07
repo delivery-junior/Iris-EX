@@ -78,12 +78,13 @@ Iris 는 낡은 값을 계속 보내고, 카카오톡의 `NotificationActionServ
 
 Iris-EX 는 이렇게 막습니다.
 
-- **`ex/SenderState`** — 텍스트 답장마다 두 파일의 mtime·크기를 확인하고(stat), 바뀌었으면 다시 읽습니다.
+- **`ex/SenderState`** — 텍스트 답장을 큐에서 꺼내 **보내는 순간** 두 파일의 mtime·크기를 확인하고(stat), 바뀌었으면 다시 읽습니다.
   다시 읽다 실패하면(쓰는 도중, 형식 변화) 이전 값을 쓰고 5초 뒤 다시 시도합니다. 파일이 바뀌거나 강제로
-  다시 읽을 때 봇 계정 ID 도 DB 에서 다시 찾습니다. 강제로 다시 읽기: `SenderState.refresh(reason)`,
+  다시 읽을 때 봇 계정 ID 도 DB 에서 다시 찾습니다(찾지 못하면 이전 값을 쓰고 30초 간격으로 다시 찾음). 강제로 다시 읽기: `SenderState.refresh(reason)`,
   `POST /ex/sender/refresh`. 다른 캐시를 같은 때에 버려야 하면 `SenderState.addRefreshListener`.
 - **`ex/KakaoState`** — 카카오톡 버전·마지막 업데이트 시각(`dumpsys package`), 주 프로세스의 시작 시각(`/proc`),
   referer 파일 mtime 을 30초마다 기록하고, 텍스트 답장 직전에는 프로세스 시작 시각만 다시 봅니다(파일 하나).
+  카카오톡이 떠 있지 않았으면 답장 직전에 5초에 한 번 `/proc` 을 훑어 새로 뜬 프로세스를 찾습니다.
   무엇이든 바뀌면 로그를 남기고 `SenderState.refresh("kakao:…")` 를 부릅니다.
 - 둘 다 `/ex/info` 의 `sender`·`kakao` 구역과 로그(`ex/ExLog`)에 **값 대신 해시**로 남깁니다.
 
@@ -106,13 +107,13 @@ Iris-EX 는 이렇게 막습니다.
 ```
 app/src/main/java/party/qwer/iris/
 ├── Main.kt                  진입점. 구성 요소를 만들고 잇습니다
-├── IrisServer.kt            Ktor(Netty) HTTP 서버와 모든 경로   ← [EX] 연결 지점, 텍스트 답장 referer
+├── IrisServer.kt            Ktor(Netty) HTTP 서버와 모든 경로   ← [EX] 연결 지점
 ├── DBObserver.kt            폴링 스케줄러                      ← [EX] pokeNow, 안전망 간격
 ├── ObserverHelper.kt        새 행 읽기·프레임 조립·조회 헬퍼
 ├── KakaoDB.kt               DB 연결, 방·사람·반응 조회
 ├── KakaoDecrypt.kt          메시지 복호화
 ├── KakaoMessageType.kt      메시지 종류 분류·필터
-├── Replier.kt / MediaReply.kt / AndroidHiddenApi.kt   메시지 보내기    ← [EX] recipient_id
+├── Replier.kt / MediaReply.kt / AndroidHiddenApi.kt   메시지 보내기    ← [EX] referer·recipient_id
 ├── Crypto*Reader.kt / CryptoDbSnapshot.kt / SqlCipherNative.kt / KeystoreRawKey.kt / UserDbSaltStore.kt
 │                            SQLCipher 로 암호화된 카카오톡 DB 읽기
 ├── PathUtils.kt / KakaoHardwarePrefs.kt / WorkDirs.kt  경로·설정 파일 찾기

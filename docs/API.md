@@ -352,7 +352,7 @@ Iris-EX 는 텍스트 답장마다 referer 파일의 mtime·크기를 확인해 
 | `referer_sources` | 보는 파일(`files/datastore/Hardware.preferences_pb` — 26.10+, `shared_prefs/KakaoTalk.hw.perferences.xml` — 그 이전) 마다 `path`, `exists`, `mtime_ms`, `size` |
 | `last_check_at_ms` | 마지막으로 파일을 확인한 시각 (= 마지막 텍스트 답장) |
 | `read_failures`, `last_error` | 다시 읽기에 실패한 횟수와 마지막 이유. 실패하면 이전 값을 계속 쓰고 5초 뒤 다시 시도합니다 |
-| `recipient_id`, `recipient_id_changes`, `recipient_id_changed_at_ms` | DB 에서 다시 찾은 봇 계정 ID. `null` 이면 저장된 `bot_id` 를 씁니다 |
+| `recipient_id`, `recipient_id_changes`, `recipient_id_changed_at_ms` | DB 에서 다시 찾은 봇 계정 ID. `null` 이면 저장된 `bot_id` 를 씁니다. 찾지 못하면 30초 간격으로 다시 찾습니다 |
 | `refreshes`, `last_refresh_reason`, `last_refresh_at_ms` | 강제로 다시 읽은 횟수와 이유 (`start`, `api`, `kakao:process` …) |
 
 **`kakao`** — 카카오톡 쪽 상태. 30초마다(`IRIS_EX_KAKAO_POLL_MS`) 확인하고, 텍스트 답장 직전에도 카카오톡
@@ -406,7 +406,8 @@ referer 와 recipient_id 를 지금 다시 읽고, 위 `sender` 구역과 같은
 두 곳과 `/ex/logs` 모두 같은 규칙으로 거릅니다.
 
 - **referer 같은 비밀 값은 언제나** `<redacted sha256:…>` 로 바뀝니다.
-- **메시지 본문은 기본으로 뺍니다.** webhook 로그(`JSON Data being sent:`, `HTTP Response Body:`)는 줄 전체를,
+- **메시지 본문은 기본으로 뺍니다.** webhook 로그(`JSON Data being sent:`, `HTTP Response Body:`)는 줄 전체를
+  (본문이 여러 줄이면 이어지는 줄도 `<omitted body line>` 으로),
   다른 줄의 JSON `msg`·`message`·`attachment`·`supplement`·`data` 값은 `<omitted>` 로 바꿉니다.
   `IRIS_EX_LOG_BODIES=on` 일 때만 남깁니다.
 

@@ -67,4 +67,39 @@ class DiagnosticsWiringTest {
         assertTrue(ProcStat.startMs(1)!! > 0)
         assertFalse(KakaoState.checkProcess()) // 카카오톡을 본 적이 없다
     }
+
+    @Test
+    fun kakaoChangesRefreshTheSenderSingleton() {
+        refreshSender("kakao:test")
+        assertEquals("kakao:test", SenderState.info().last_refresh_reason)
+    }
+
+    /**
+     * 두 싱글턴이 서로를 가리킨다. 어느 쪽이 먼저 초기화되어도 상대를 null 로 붙잡지 않아야 한다 —
+     * 묶인 참조(SenderState::refresh)였다면 SenderState 를 먼저 건드린 데몬에서 KakaoState 의 referer mtime·refresh 가
+     * NullPointerException 이 된다. 새 클래스로더에서 초기화 순서를 정해 확인한다.
+     */
+    @Test
+    fun singletonsWorkWhicheverIsInitializedFirst() {
+        for (first in listOf("SenderState", "KakaoState")) {
+            val urls = System.getProperty("java.class.path").split(File.pathSeparator).map { File(it).toURI().toURL() }
+            java.net.URLClassLoader(urls.toTypedArray(), ClassLoader.getSystemClassLoader().parent).use { loader ->
+                fun instance(name: String) = Class.forName("party.qwer.iris.ex.$name", true, loader).getField("INSTANCE").get(null)
+                instance(first)
+                val sender = instance("SenderState")
+                val kakao = instance("KakaoState")
+                // SenderState.referer → beforeSend → KakaoState.checkProcess
+                assertEquals("x-fallback", sender.javaClass.getMethod("referer", String::class.java).invoke(sender, "x-fallback"))
+                kakao.javaClass.getMethod("poll").invoke(kakao)
+                val info = kakao.javaClass.getMethod("info").invoke(kakao)
+                val error = info.javaClass.getMethod("getLast_error").invoke(info) as String?
+                assertFalse("$first first: $error", error.orEmpty().contains("referer mtime"))
+                val refresh = Class.forName("party.qwer.iris.ex.KakaoStateKt", true, loader).getDeclaredMethod("refreshSender", String::class.java)
+                refresh.isAccessible = true
+                refresh.invoke(null, "order-test")
+                val senderInfo = sender.javaClass.getMethod("info").invoke(sender)
+                assertEquals("order-test", senderInfo.javaClass.getMethod("getLast_refresh_reason").invoke(senderInfo))
+            }
+        }
+    }
 }

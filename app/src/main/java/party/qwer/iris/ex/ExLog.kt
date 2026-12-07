@@ -67,7 +67,10 @@ object ExLog {
         if (hub != null) return false
         val created = build(LogConfig.from(env), dir)
         hub = created
-        install(LineFilterStream(out) { created.line("INFO", it) }, LineFilterStream(err) { created.line("ERROR", it) })
+        install(
+            LineFilterStream(out, created::isBodyStart) { created.line("INFO", it) },
+            LineFilterStream(err, created::isBodyStart) { created.line("ERROR", it) }
+        )
         ExInfoSections.register("logs") { created.infoJson() }
         return true
     }
@@ -130,6 +133,9 @@ data class LogConfig(
  *  - [bodies] 가 false(기본)면 메시지 본문이 들어가는 줄 — webhook 전송 로그, JSON 의 `msg`·`message` 등 — 에서 본문을 뺀다.
  */
 class LogFilter(private val bodies: Boolean, private val secrets: Set<String>) {
+    /** 본문을 통째로 찍는 줄의 시작인가 — 그 줄과 같은 출력에 이어진 줄도 본문이다 ([LineFilterStream]). */
+    fun isBodyStart(line: String): Boolean = !bodies && BODY_LINE_PREFIXES.any { line.startsWith(it) }
+
     fun apply(line: String): String {
         var out = line
         for (secret in secrets) out = out.replace(secret, "<redacted ${SenderTracker.hashOf(secret)}>")
@@ -140,6 +146,9 @@ class LogFilter(private val bodies: Boolean, private val secrets: Set<String>) {
     }
 
     companion object {
+        /** 여러 줄 본문의 둘째 줄부터 대신 남기는 줄 */
+        const val BODY_CONTINUATION = "<omitted body line>"
+
         /** 이보다 짧은 값은 가리지 않는다 — 흔한 낱말까지 지워지지 않게. */
         const val MIN_SECRET_LENGTH = 6
 
@@ -163,15 +172,20 @@ class LogFile(val file: File, private val maxBytes: Long, private val files: Int
     var lastError: String? = null
         private set
 
+    /** 이 파일의 권한을 이번 실행에서 맞췄는가 — 이전 실행이 남긴 파일도 한 번은 고친다. */
+    private var secured = false
+
     @Synchronized
     fun append(line: String) {
         val bytes = (line + "\n").toByteArray(Charsets.UTF_8)
         try {
             val size = file.length()
             if (size > 0 && size + bytes.size > maxBytes) rotate()
-            val fresh = !file.exists()
             FileOutputStream(file, true).use { it.write(bytes) }
-            if (fresh) ownerOnly(file)
+            if (!secured) {
+                ownerOnly(file)
+                secured = true
+            }
             bytesWritten += bytes.size
         } catch (e: IOException) {
             // 여기서 println 하면 자기 자신에게 다시 들어온다 — 세기만 한다.
@@ -184,6 +198,7 @@ class LogFile(val file: File, private val maxBytes: Long, private val files: Int
         File("${file.path}.$files").delete()
         for (i in files - 1 downTo 1) File("${file.path}.$i").renameTo(File("${file.path}.${i + 1}"))
         file.renameTo(File("${file.path}.1"))
+        secured = false
         rotations++
     }
 
@@ -256,6 +271,8 @@ class LogHub(
     private val passed = AtomicLong()
     private val capped = AtomicBoolean(false)
 
+    fun isBodyStart(line: String): Boolean = filter.isBodyStart(line)
+
     fun line(level: String, raw: String): String? {
         val text = filter.apply(raw)
         if (text.isNotBlank()) {
@@ -305,14 +322,20 @@ data class LogInfo(
 
 /**
  * 줄 단위로 끊어 [onLine] 에 넘기고, 돌려받은 줄을 [delegate] 로 쓴다.
+ *
+ * 여러 줄 본문: [isBodyStart] 인 줄이 끝난 뒤, **같은 출력 호출**에 이어진 줄과 그 호출이 끝날 때 아직 덜 끝난 줄은
+ * 그 본문의 일부로 보고 [LogFilter.BODY_CONTINUATION] 으로 바꾼다. `println("HTTP Response Body: $body")` 는 본문과
+ * 줄바꿈을 한 번에(JDK) 또는 본문 → 줄바꿈 두 번에(Android) 쓰므로 둘 다 걸린다.
  * upstream `RuntimeLog.LineTee` 와 같은 방식(PrintStream 의 쓰기가 모두 `write(byte[],int,int)` 로 모인다).
  * 바이트로 모았다가 줄이 끝나면 UTF-8 로 풀어서 여러 번에 나뉘어 온 한글도 깨지지 않는다.
  */
 class LineFilterStream(
     private val delegate: PrintStream,
+    private val isBodyStart: (String) -> Boolean,
     private val onLine: (String) -> String?
 ) : PrintStream(delegate, true) {
     private val pending = ByteArrayOutputStream()
+    private var bodyOpen = false
 
     override fun write(b: Int) {
         write(byteArrayOf(b.toByte()), 0, 1)
@@ -324,19 +347,24 @@ class LineFilterStream(
                 val b = buf[i]
                 if (b == NEWLINE) emit() else pending.write(b.toInt())
             }
+            // 이 호출이 줄 끝에서 끝났으면 본문도 끝났다. 덜 끝난 줄이 남아 있으면 그 줄까지 본문이다.
+            if (pending.size() == 0) bodyOpen = false
         }
     }
 
     override fun flush() {
         synchronized(pending) {
             if (pending.size() > 0) emit()
+            bodyOpen = false
         }
         delegate.flush()
     }
 
     private fun emit() {
-        val line = String(pending.toByteArray(), Charsets.UTF_8).removeSuffix("\r")
+        val raw = String(pending.toByteArray(), Charsets.UTF_8).removeSuffix("\r")
         pending.reset()
+        val line = if (bodyOpen) LogFilter.BODY_CONTINUATION else raw
+        if (!bodyOpen && isBodyStart(raw)) bodyOpen = true
         val out = onLine(line) ?: return
         val bytes = (out + "\n").toByteArray(Charsets.UTF_8)
         delegate.write(bytes, 0, bytes.size)

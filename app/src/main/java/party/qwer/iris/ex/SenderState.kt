@@ -22,8 +22,15 @@ object SenderState : SenderTracker(
     sources = { SenderTracker.refererFiles(PathUtils.getAppPathOrNull()) },
     readReferer = { SenderTracker.readRefererAt(PathUtils.getAppPathOrNull()) },
     onSecret = ExLog::addSecret,
-    beforeSend = KakaoState::checkProcess
+    // 묶인 참조(KakaoState::checkProcess)를 쓰지 않는다 — 두 object 가 서로를 가리켜서, 먼저 초기화되는 쪽이
+    // 아직 만들어지지 않은 상대(null)를 붙잡게 된다. 함수는 부를 때 상대를 찾는다.
+    beforeSend = ::checkKakaoProcess
 )
+
+/** 텍스트 답장 직전의 카카오톡 프로세스 확인 ([SenderState] 의 beforeSend) */
+internal fun checkKakaoProcess() {
+    KakaoState.checkProcess()
+}
 
 open class SenderTracker(
     /** referer 가 들어 있을 수 있는 파일들 — 바뀌었는지 보는 대상 */
@@ -36,6 +43,8 @@ open class SenderTracker(
     private val onSecret: (String) -> Unit = {},
     /** 다시 읽기에 실패했을 때 다음 시도까지 기다리는 시간 — 답장마다 파일을 읽지 않게 */
     private val retryMs: Long = 5_000L,
+    /** 봇 계정 ID 를 DB 에서 찾지 못했을 때 다시 찾기까지의 간격 */
+    private val botIdRetryMs: Long = 30_000L,
     /**
      * 답장마다 값을 고르기 **전에**, 이 객체의 잠금 밖에서 부른다 — 카카오톡 프로세스가 다시 떴는지
      * 확인하고([KakaoWatch.checkProcess]) 그렇다면 [refresh] 를 부르게 한다.
@@ -60,6 +69,7 @@ open class SenderTracker(
     /** 0 = 아직 DB 에서 찾지 못함 */
     private var botId = 0L
     private var botIdDirty = true
+    private var botIdRetryAtMs = 0L
     private var botIdChangedAtMs: Long? = null
     private var botIdChanges = 0L
 
@@ -100,7 +110,7 @@ open class SenderTracker(
     @Synchronized
     fun botId(fallback: Long): Long {
         checkSources()
-        if (botIdDirty) loadBotId()
+        if (botIdDirty && clock() >= botIdRetryAtMs) loadBotId()
         return if (botId > 0L) botId else fallback
     }
 
@@ -162,6 +172,7 @@ open class SenderTracker(
         if (current != lastSignature) {
             lastSignature = current
             botIdDirty = true
+            botIdRetryAtMs = 0L
             loadReferer()
         } else if (retryAt != null && now >= retryAt) {
             loadReferer()
@@ -182,14 +193,10 @@ open class SenderTracker(
     }
 
     private fun loadReferer() {
-        var error = "not found"
-        val value = try {
-            readReferer()
-        } catch (e: Exception) {
-            error = e.toString()
-            null
-        }
+        val result = runCatching { readReferer() }
+        val value = result.getOrNull()
         if (value == null) {
+            val error = result.exceptionOrNull()?.toString() ?: "not found"
             readFailures++
             lastError = error
             retryAtMs = clock() + retryMs
@@ -217,14 +224,16 @@ open class SenderTracker(
 
     private fun loadBotId() {
         val reader = botIdReader ?: return
-        botIdDirty = false
-        val value = try {
-            reader()
-        } catch (e: Exception) {
-            log("SenderState: bot id lookup failed: $e")
-            null
+        val result = runCatching { reader() }
+        result.exceptionOrNull()?.let { log("SenderState: bot id lookup failed: $it") }
+        val value = result.getOrNull()
+        if (value == null || value <= 0L) {
+            // 못 찾았다 — 지금 값을 유지하고, 답장마다 DB 를 뒤지지 않게 간격을 두고 다시 찾는다.
+            botIdDirty = true
+            botIdRetryAtMs = clock() + botIdRetryMs
+            return
         }
-        if (value == null || value <= 0L) return
+        botIdDirty = false
         val previous = botId
         if (value == previous) return
         botId = value

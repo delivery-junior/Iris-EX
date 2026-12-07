@@ -94,7 +94,6 @@ class KakaoStateTest {
     @Test
     fun aRestartIsCaughtRightBeforeASend() {
         val watch = watch()
-        assertFalse(watch.checkProcess()) // 아직 본 프로세스가 없다
         watch.poll()
         assertFalse(watch.checkProcess())
         assertEquals(1L, watch.info().polls)
@@ -117,6 +116,30 @@ class KakaoStateTest {
         assertFalse(watch.checkProcess())
         startOf = { 1L }
         assertTrue(watch.checkProcess())
+    }
+
+    /** 카카오톡이 떠 있지 않았다가 뜬 경우 — 정기 확인을 꺼 두어도 답장 직전에 잡는다 (5초에 한 번만 /proc 을 훑음). */
+    @Test
+    fun aProcessThatStartsLaterIsFoundBeforeASend() {
+        var scans = 0
+        proc = { scans++; null }
+        val watch = watch()
+        watch.poll()
+        assertEquals(1, scans)
+        assertFalse(watch.checkProcess())
+        assertEquals(2, scans)
+        assertFalse(watch.checkProcess()) // 5초 안에는 다시 훑지 않는다
+        assertEquals(2, scans)
+
+        proc = { scans++; KakaoProcess(42, 9L) }
+        now += 5_000
+        assertTrue(watch.checkProcess())
+        assertEquals(listOf("kakao:process"), reasons)
+        assertEquals(42, watch.info().pid)
+
+        // 훑다가 실패해도 답장은 막지 않는다
+        val failing = KakaoWatch({ null }, { throw IOException("denied") }, { null }, { null }, {}, { 0 }, {})
+        assertFalse(failing.checkProcess())
     }
 
     @Test

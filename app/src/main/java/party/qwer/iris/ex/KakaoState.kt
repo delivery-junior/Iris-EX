@@ -20,9 +20,15 @@ object KakaoState : KakaoWatch(
     packageInfo = { Dumpsys.read { CommandRunner.run(it, WorkDirs.sub("")) } },
     process = { ProcStat.find(File("/proc"), KakaoWatch.PACKAGE) },
     startOf = ProcStat::startMs,
-    refererMtime = SenderState::sourceMtimeMs,
-    onChange = SenderState::refresh
+    // SenderState 는 람다·함수 안에서 찾는다 — 묶인 참조(SenderState::refresh)는 초기화 순서에 따라 null 을 붙잡는다.
+    refererMtime = { SenderState.sourceMtimeMs() },
+    onChange = ::refreshSender
 )
+
+/** 카카오톡이 바뀌었을 때 ([KakaoState] 의 onChange) */
+internal fun refreshSender(reason: String) {
+    SenderState.refresh(reason)
+}
 
 open class KakaoWatch(
     private val packageInfo: () -> KakaoPackage?,
@@ -32,8 +38,13 @@ open class KakaoWatch(
     private val refererMtime: () -> Long?,
     private val onChange: (String) -> Unit,
     private val clock: () -> Long = System::currentTimeMillis,
-    private val log: (String) -> Unit = ::println
+    private val log: (String) -> Unit = ::println,
+    /** 카카오톡 프로세스를 모를 때 답장 직전에 `/proc` 을 다시 훑는 최소 간격 */
+    private val rescanMs: Long = 5_000L
 ) {
+    @Volatile
+    private var lastRescanAtMs: Long? = null
+
     private var last: KakaoSnapshot? = null
     private var polls = 0L
     private var lastPollAtMs: Long? = null
@@ -88,7 +99,7 @@ open class KakaoWatch(
      * @return 다시 확인했으면 true
      */
     fun checkProcess(): Boolean {
-        val known = synchronized(this) { last?.proc } ?: return false
+        val known = synchronized(this) { last?.proc } ?: return rescan()
         val start = runCatching { startOf(known.pid) }.getOrNull()
         // 둘 다 null(stat 을 못 읽음)이면 여기서는 판단하지 않는다 — 정기 확인이 본다.
         if (start == known.startMs) return false
@@ -96,22 +107,33 @@ open class KakaoWatch(
         return true
     }
 
+    /**
+     * 본 프로세스가 없을 때(아직 안 떴거나 죽었음) — [rescanMs] 에 한 번만 `/proc` 을 훑어,
+     * 그 사이 카카오톡이 떴으면 바로 [poll] 한다. 정기 확인을 꺼 두어도 답장 전에 잡힌다.
+     */
+    private fun rescan(): Boolean {
+        val now = clock()
+        val previous = lastRescanAtMs
+        if (previous != null && now - previous < rescanMs) return false
+        lastRescanAtMs = now
+        if (runCatching { process() }.getOrNull() == null) return false
+        poll()
+        return true
+    }
+
     private fun readProcess(previous: KakaoSnapshot?, errors: MutableList<String>): KakaoProcess? {
         // null 은 "안 떠 있음" 이라 그대로 쓰고, 예외일 때만 지난 값을 둔다.
-        return try {
-            process()
-        } catch (e: Exception) {
-            errors.add("process: $e")
+        return runCatching { process() }.getOrElse {
+            errors.add("process: $it")
             previous?.proc
         }
     }
 
-    private fun <T> read(name: String, errors: MutableList<String>, source: () -> T?): T? = try {
-        source()
-    } catch (e: Exception) {
-        errors.add("$name: $e")
-        null
-    }
+    private fun <T> read(name: String, errors: MutableList<String>, source: () -> T?): T? =
+        runCatching { source() }.getOrElse {
+            errors.add("$name: $it")
+            null
+        }
 
     @Synchronized
     fun info(): KakaoInfo {
@@ -201,11 +223,9 @@ object Dumpsys {
     val COMMAND = listOf("dumpsys", "package", KakaoWatch.PACKAGE)
 
     /** dumpsys 를 [run] 으로 실행해 읽는다. 예외를 던지지 않고 실패는 [KakaoPackage.error] 로 돌려준다. */
-    fun read(run: (List<String>) -> String): KakaoPackage = try {
+    fun read(run: (List<String>) -> String): KakaoPackage = runCatching {
         parsePackage(run(COMMAND)) ?: KakaoPackage(null, null, null, "no package info in dumpsys output")
-    } catch (e: Exception) {
-        KakaoPackage(null, null, null, e.toString())
-    }
+    }.getOrElse { KakaoPackage(null, null, null, it.toString()) }
 
     /** 버전도 업데이트 시각도 없으면 null — 패키지가 없거나 출력 형식이 다르다. */
     fun parsePackage(text: String?): KakaoPackage? {
@@ -266,13 +286,11 @@ object ProcStat {
     fun startMs(pid: Int): Long? = startMs(File("/proc"), pid)
 
     /** `/proc/<pid>/stat` 의 22번째 값(부팅 뒤 tick) + `/proc/stat` 의 btime(부팅 시각, 초). */
-    fun startMs(procRoot: File, pid: Int): Long? = try {
+    fun startMs(procRoot: File, pid: Int): Long? = runCatching {
         // 2번째 값(프로세스 이름)에 공백·괄호가 있을 수 있어 마지막 ')' 뒤부터 센다 — 그 뒤 첫 값이 3번째.
         val fields = File(procRoot, "$pid/stat").readText().substringAfterLast(')').trim().split(' ')
         val ticks = fields[19].toLong()
         val bootSec = File(procRoot, "stat").readLines().first { it.startsWith("btime ") }.substringAfter(' ').trim().toLong()
         bootSec * 1000 + ticks * 1000 / CLOCK_TICKS_PER_SECOND
-    } catch (e: Exception) {
-        null
-    }
+    }.getOrNull()
 }

@@ -200,7 +200,7 @@ class ExLogTest {
     fun theStreamSplitsLinesAndPassesTheFilteredText() {
         val sink = ByteArrayOutputStream()
         val seen = ArrayList<String>()
-        val stream = LineFilterStream(PrintStream(sink, true)) { line ->
+        val stream = LineFilterStream(PrintStream(sink, true), { false }) { line ->
             seen.add(line)
             if (line == "drop") null else line.uppercase()
         }
@@ -219,6 +219,50 @@ class ExLogTest {
 
         assertEquals(listOf("hello", "crlf", "drop", "가", "tail"), seen)
         assertEquals("HELLO\nCRLF\n가\nTAIL\n", sink.toString(Charsets.UTF_8))
+    }
+
+    @Test
+    fun multilineWebhookBodiesAreOmittedLineByLine() {
+        val sink = ByteArrayOutputStream()
+        val filter = LogFilter(bodies = false, secrets = emptySet())
+        val stream = LineFilterStream(PrintStream(sink, true), filter::isBodyStart) { filter.apply(it) }
+
+        // JDK: 본문과 줄바꿈을 한 번에
+        stream.println("HTTP Response Body: <html>\n<p>안녕 비밀</p>\n</html>")
+        // Android: 본문을 쓰고 줄바꿈을 따로
+        stream.print("JSON Data being sent: {\n\"msg\": \"둘째 줄 비밀\"\n}")
+        stream.write('\n'.code)
+        // 본문 뒤에 따로 찍힌 줄은 그대로
+        stream.println("HTTP Response Code: 200")
+        stream.print("HTTP Response Body: tail\nsecret-partial")
+        stream.flush()
+        stream.println("after flush")
+
+        val text = sink.toString(Charsets.UTF_8)
+        assertFalse(text, text.contains("비밀"))
+        assertFalse(text, text.contains("secret"))
+        assertEquals(
+            listOf(
+                "HTTP Response Body: <omitted 7 chars>", LogFilter.BODY_CONTINUATION, LogFilter.BODY_CONTINUATION,
+                "JSON Data being sent: <omitted 2 chars>", LogFilter.BODY_CONTINUATION, LogFilter.BODY_CONTINUATION,
+                "HTTP Response Code: 200",
+                "HTTP Response Body: <omitted 5 chars>", LogFilter.BODY_CONTINUATION,
+                "after flush"
+            ),
+            text.trimEnd('\n').split('\n')
+        )
+        assertFalse(LogFilter(bodies = true, secrets = emptySet()).isBodyStart("HTTP Response Body: x"))
+    }
+
+    @Test
+    fun anExistingLogFileIsMadeOwnerOnlyOnce() {
+        val dir = tempDir("log-perm")
+        val target = File(dir, "iris.log")
+        target.writeText("from an older run\n")
+        target.setReadable(true, false)
+        val log = LogFile(target, maxBytes = 1000, files = 1)
+        log.append("x")
+        assertEquals(OWNER_READ_WRITE, permissionsOf(target))
     }
 
     // ── 요청 ID ─────────────────────────────

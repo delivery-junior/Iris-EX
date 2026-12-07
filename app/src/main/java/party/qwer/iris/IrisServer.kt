@@ -829,7 +829,7 @@ class IrisServer(private val kakaoDB: KakaoDB) {
      * 브로드캐스트하지 않고 로그만 남긴다.
      */
     private fun handleTextReply(roomId: String, text: String, threadId: String?) {
-        val referer = party.qwer.iris.ex.SenderState.referer(notificationReferer) // [EX] 파일이 바뀌면 다시 읽는다
+        val referer = notificationReferer
         serverScope.launch {
             try {
                 val chatId = roomId.toLongOrNull()
