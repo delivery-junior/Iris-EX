@@ -178,6 +178,46 @@ Iris-EX 가 여는 HTTP·WebSocket 인터페이스 전체입니다. `[EX]` 표�
 { "rooms": [ { "id": "18400000000000001", "name": "우리 팀 채팅방", "updated_at": "1796551234" } ] }
 ```
 
+**전체 목록 `?all=true` `[EX]`.** 한동안 대화가 없던 방까지 `chat_rooms` 의 모든 방을 방 ID 순으로 페이지로 줍니다.
+`all` 이 없거나 `true`·`1` 이 아니면 위의 기존 응답 그대로입니다.
+
+| 매개변수 | 뜻 |
+|---|---|
+| `all` | `true` 또는 `1` |
+| `limit` | 한 페이지의 방 수. 1~100 (기본 30, 범위를 넘으면 가까운 끝값) |
+| `cursor` | 앞 페이지의 `next_cursor` 를 그대로. 첫 페이지는 빼고 보냅니다. 숫자가 아니면 `400 {"status":false,"message":"invalid cursor"}` |
+
+```jsonc
+// GET /rooms?all=true&limit=100
+{
+  "rooms": [
+    { "id": "18400000000000001", "name": "우리 팀 채팅방", "updated_at": "1796551234",
+      "type": "MultiChat", "member_count": 12 }
+  ],
+  "next_cursor": "18400000000000001",   // 마지막 페이지면 null
+  "has_more": true
+}
+```
+
+- 끝까지 읽으려면 `has_more` 가 `false` 가 될 때까지 `cursor=<next_cursor>` 로 다시 부릅니다. 커서는 방 ID 라서
+  읽는 동안 새 메시지가 와도 순서가 흔들리지 않습니다(그 사이 새로 생긴 방은 ID 에 따라 이번 순회에 들어가지 않을 수 있습니다).
+- `name` 은 기존 `/rooms` 와 같은 방법으로 풉니다(1:1 이면 상대 이름). 풀지 못하면 `null`.
+- `updated_at` 은 `chat_rooms.last_updated_at`(초) 그대로이고 대화가 없던 방은 `null` 일 수 있습니다.
+- `member_count` 는 `chat_rooms.active_member_ids` 배열의 길이입니다. 카카오톡이 이 배열에 무엇을 넣는지(봇 자신,
+  오픈채팅의 전체 인원 여부)는 방 종류에 따라 다를 수 있어 참고값으로 쓰세요. 읽을 수 없으면 `null`.
+- `type` 은 `chat_rooms.type` 값 그대로입니다. 알려진 값:
+
+  | `type` | 방 종류 |
+  |---|---|
+  | `DirectChat` | 1:1 |
+  | `MultiChat` | 그룹(일반 단톡방) |
+  | `MemoChat` | 나와의 채팅 |
+  | `OM` | 오픈채팅 그룹 |
+  | `OD` | 오픈채팅 1:1 |
+
+  이 밖의 값(플러스친구 채팅 등)도 그대로 나옵니다.
+- DB 를 읽지 못하면 200 과 함께 `{"rooms":[],"next_cursor":null,"has_more":false,"error":"room list query failed"}`.
+
 ### `GET /room/{id}`
 
 방 정보. `{"payload": { "name": "…", … }}` — `payload` 의 나머지 키는 방 종류에 따라 다릅니다.
@@ -188,6 +228,28 @@ Iris-EX 가 여는 HTTP·WebSocket 인터페이스 전체입니다. `[EX]` 표�
 ```json
 { "payload": { "members": [ { "user_id": 400000001, "nickname": "홍길동", "profile_image_url": "https://…" } ] } }
 ```
+
+오픈채팅방이면 멤버마다 `privilege` 도 붙습니다(`open_chat_member.privilege` 그대로).
+
+**역할 `?roles=true` `[EX]`.** 멤버마다 `role` 을 더합니다. 다른 키는 그대로이고, `roles` 가 없거나 `true`·`1` 이
+아니면 응답이 바뀌지 않습니다.
+
+```json
+{ "payload": { "members": [ { "user_id": 400000001, "nickname": "홍길동", "profile_image_url": "https://…",
+                              "privilege": 0, "role": "HOST" } ] } }
+```
+
+| `role` | 뜻 (`db2.open_chat_member.link_member_type`) |
+|---|---|
+| `HOST` | 방장 (1) |
+| `MANAGER` | 부방장 (4) |
+| `NORMAL` | 일반 멤버 (2) |
+| `BOT` | 오픈채팅 봇 (8) |
+| `UNKNOWN` | 그 밖의 값 |
+| `null` | 오픈채팅이 아님, 그 사람의 행이 없음, 또는 역할을 읽지 못함 |
+
+값의 대응은 node-iris `User.getType()`·irispy-client 와 같습니다. 같은 사람의 행이 여러 개면 마지막 행을 씁니다.
+멤버 목록 자체는 기존과 같아서, 오픈채팅은 `open_chat_member` 의 최근 256명까지이고 봇 자신은 빠져 있을 수 있습니다.
 
 ### `GET /room/{id}/links`
 

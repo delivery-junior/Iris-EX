@@ -326,6 +326,7 @@ class IrisServer(private val kakaoDB: KakaoDB) {
 
                     // ── 최근 채팅방 목록 (한글 방이름 해석 포함) ──
                     get("/rooms") {
+                        if (party.qwer.iris.ex.Rooms.respondAll(call, kakaoDB::executeQuery, kakaoDB::getChatInfo)) return@get // [EX] ?all=true 면 전체 목록(페이지)
                         try {
                             val limit = (call.request.queryParameters["limit"]?.toIntOrNull()
                                 ?: 30).coerceIn(1, 100)
@@ -398,7 +399,7 @@ class IrisServer(private val kakaoDB: KakaoDB) {
                             val id = call.parameters["id"]?.toLongOrNull()
                                 ?: return@get call.respond(ApiResponse(false, "invalid room id"))
                             try {
-                                val members = kakaoDB.getRoomMembers(id)
+                                val members = party.qwer.iris.ex.Rooms.withRoles(call.request.queryParameters["roles"], id, kakaoDB.getRoomMembers(id), kakaoDB::executeQuery) // [EX] ?roles=true 면 role 추가
                                 call.respond(JsonPayloadResponse(payload = buildJsonObject {
                                     put("members", toJsonElement(members))
                                 }))

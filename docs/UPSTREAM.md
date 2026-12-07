@@ -32,6 +32,8 @@ upstream 파일에서 고친 곳 전부입니다. 충돌이 나면 이 표대로
 | `IrisServer.kt` | `embeddedServer(Netty, …)` | `host`/`port` 인자 대신 `configure = { ex.ExServer.configureEngine(this, port) }`, 블록 첫 줄에 `ex.ExServer.install(this)` |
 | `IrisServer.kt` | `routing {` 첫 줄 | `ex.ExServer.routes(this)` |
 | `IrisServer.kt` | `/dashboard` 의 `get` | `ex.ExServer.dashboardHtml()` 을 응답, upstream 화면은 `get("classic")` 으로 |
+| `IrisServer.kt` | `get("/rooms")` 첫 줄 | `if (ex.Rooms.respondAll(call, kakaoDB::executeQuery, kakaoDB::getChatInfo)) return@get` — `?all=true` 일 때만 전체 목록(페이지)을 응답, 아니면 upstream 그대로 |
+| `IrisServer.kt` | `get("/{id}/members")` 의 `val members = …` | 값을 `ex.Rooms.withRoles(call.request.queryParameters["roles"], id, …, kakaoDB::executeQuery)` 로 감쌈 — `?roles=true` 일 때만 `role` 추가 |
 | `IrisServer.kt` | `queryOne()` | `ex.QueryGuard.check(sql)` |
 | `IrisServer.kt` | `post("/reply")` 의 `val roomId = req.room` 다음 | `val exReply = ex.Replies.begin(req.type, roomId, req.data)` |
 | `IrisServer.kt` | `post("/reply")` 의 마지막 응답 | `ApiResponse(success = true, message = "Enqueued")` 대신 `ex.Replies.accepted(exReply)` (같은 본문 + `ex_request_id`) |
