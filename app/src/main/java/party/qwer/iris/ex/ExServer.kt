@@ -35,7 +35,8 @@ import party.qwer.iris.model.CommonErrorResponse
  *  - [configureEngine]: 바인드 주소, TLS 커넥터
  *  - [install]: 요청 ID([ExLog.install]), 토큰 인증
  *  - [routes]: `/healthz`(`?deep=1` 이면 전송 경로 상태까지), `/ex/info`, 새 대시보드,
- *    전송 결과 조회(`/ex/reply/{id}`, `/ex/ws` — [ReplyApi]), 진단 경로([ExDiagnostics.routes])
+ *    전송 결과 조회(`/ex/reply/{id}`, `/ex/ws` — [ReplyApi]), 진단 경로([ExDiagnostics.routes]),
+ *    닉네임 변경 이벤트 켜기·끄기(`/config/memberevents` — [MemberEventsControl.routes])
  */
 object ExServer {
     /** 엔진 커넥터 구성. TLS 가 켜져 있는데 인증서를 준비하지 못하면 예외 — 평문으로 폴백하지 않는다. */
@@ -148,6 +149,7 @@ object ExServer {
         }
         ReplyApi.routes(route, deps.replies)
         ExDiagnostics.routes(route, deps.logRing, deps.sender)
+        deps.memberEvents.routes(route)
     }
 
     fun dashboardHtml(deps: ExDeps = ExDeps.default): String = deps.asset("ex/dashboard.html")
@@ -215,7 +217,9 @@ class ExDeps(
     /** `POST /ex/sender/refresh` 가 다시 읽게 하는 대상 */
     val sender: SenderTracker = SenderState,
     /** `/reply` 전송 결과와 경로별 상태 — `/ex/info` 의 `send`, `/ex/reply/{id}`, `/healthz?deep=1`. */
-    val replies: ReplyTracker = Replies
+    val replies: ReplyTracker = Replies,
+    /** `POST /config/memberevents` 가 켜고 끄는 닉네임 변경 이벤트 — ex/MemberEvents.kt */
+    val memberEvents: MemberEventsControl = MemberEvents
 ) {
     companion object {
         val default: ExDeps by lazy {

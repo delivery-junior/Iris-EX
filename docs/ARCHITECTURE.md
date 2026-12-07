@@ -150,6 +150,7 @@ app/src/main/java/party/qwer/iris/
     │                        ExDeps(환경변수·자산·설정을 밖에서 받는 이음매 — 단위 테스트용)
     ├── IrisAuth.kt          토큰 인증 (TokenAuth: 토큰 출처 결정·비교)
     ├── QueryGuard.kt        /query 읽기 전용 판정
+    ├── MemberEvents.kt      닉네임 변경 이벤트(/config/memberevents, 기본 꺼짐): MemberWatch(비교), MemberEventsControl(켜기·주기·webhook)
     ├── Rooms.kt             /rooms?all=true(전체 방 목록 페이지), /room/{id}/members?roles=true(오픈채팅 역할)
     ├── Realtime.kt          RealtimeWatch(감시 상태), InotifyWatcher(FileObserver), RealtimePolicy(간격·모드 판단), Coalescer, TrailingChecks(변경 뒤 다시 확인)
     ├── Replies.kt           보낸 결과 확인: ReplyTracker(요청 추적·경로별 상태), ObservedRow(봇 행 판정),
