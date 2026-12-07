@@ -12,7 +12,7 @@ const repo = path.resolve(here, "../../..");
 const outDir = path.resolve(process.argv[2] ?? path.join(repo, "docs/images"));
 const html = fs.readFileSync(path.join(repo, "app/src/main/assets/ex/dashboard.html"), "utf8");
 const fontDir = path.join(here, "fonts");
-const HEIGHT = 1125; // 머리 · 상태 · 보안 · 최근 메시지까지
+const UNTIL = "messages"; // 머리부터 이 구획(최근 메시지)의 끝까지 찍는다
 
 const now = Date.now();
 const sec = (ago) => Math.floor((now - ago) / 1000);
@@ -35,7 +35,33 @@ const info = {
   auth: { enabled: true, source: "generated" },
   tls: { enabled: true, fingerprint_sha256: Array(4).fill("12:34:56:78:9A:BC:DE:F0").join(":"), not_after_ms: now + 300 * 86400e3 },
   query_write_enabled: false,
+  send: {
+    confirm_timeout_ms: 10000, queue_timeout_ms: 60000, degraded_after: 3, queue_length: 0,
+    text: { status: "ok", pending: 0, last_delivered_at_ms: now - 9000, consecutive_timeouts: 0, consecutive_failures: 0, delivered: 128, timeouts: 1, failures: 0,
+      last_error: "no matching message in the chat within 10s of sending", last_error_at_ms: now - 2 * 3600e3 },
+    media: { status: "ok", pending: 0, last_delivered_at_ms: now - 3600e3, consecutive_timeouts: 0, consecutive_failures: 0, delivered: 12, timeouts: 0, failures: 0 },
+    unattributed_failures: 0,
+  },
+  kakao: {
+    version_name: "26.1.0", version_code: 2610010, last_update_time: "2026-12-01 09:00:00", pid: 12345, process_start_ms: now - 5 * 3600e3,
+    referer_source_mtime_ms: now - 5 * 3600e3, polls: 384, last_poll_at_ms: now - 12000, changes: 1, last_change: "process", last_change_at_ms: now - 5 * 3600e3, last_error: null,
+  },
+  sender: {
+    referer_known: true, referer_hash: "sha256:1a2b3c4d5e6f", referer_changed_at_ms: null, referer_changes: 0, referer_sources: [],
+    last_check_at_ms: now - 9000, read_failures: 0, last_error: null, recipient_id: "1234", recipient_id_changed_at_ms: null, recipient_id_changes: 0,
+    refreshes: 2, last_refresh_reason: "kakao:process", last_refresh_at_ms: now - 5 * 3600e3,
+  },
+  sender_auto_refresh: { min_interval_ms: 30000, triggered: 0, skipped: 0, failures: 0 },
+  logs: { ring_size: 5, ring_capacity: 1000, last_seq: 5 },
 };
+const logLines = [
+  [3 * 3600e3 + 700e3, "INFO", "ExServer: https://0.0.0.0:3000 IrisAuth{enabled source=generated ready=true}"],
+  [3 * 3600e3 + 690e3, "INFO", "SenderState: referer loaded sha256:1a2b3c4d5e6f"],
+  [3 * 3600e3 + 680e3, "INFO", "KakaoState: version=26.1.0(2610010) lastUpdateTime=2026-12-01 09:00:00 pid=12345"],
+  [9e3, "INFO", "JSON Data being sent: <omitted>"],
+  [8e3, "INFO", "HTTP Response Body: <omitted>"],
+];
+const logs = { entries: logLines.map(([ago, level, message], i) => ({ seq: i + 1, time_ms: now - ago, level, message, request_id: null })), next: logLines.length, more: false, gap: false };
 const config = { bot_name: "예시 봇", web_server_endpoint: "http://bot.example:5000/db", db_polling_rate: 1000, message_send_rate: 50, bot_http_port: 3000 };
 const rooms = { rooms: [{ id: "1234", name: "테스트 방" }, { id: "5678", name: "예시 방 2" }] };
 const fonts = {
@@ -52,7 +78,7 @@ const pw = await import(process.env.PLAYWRIGHT_CORE ?? "playwright-core");
 const { chromium } = pw.default ?? pw;
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 for (const scheme of ["light", "dark"]) {
-  const page = await browser.newPage({ viewport: { width: 1280, height: HEIGHT }, colorScheme: scheme, deviceScaleFactor: 1 });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 2400 }, colorScheme: scheme, deviceScaleFactor: 1 });
   await page.route("**/*", (route) => {
     const u = new URL(route.request().url()).pathname;
     const json = (o) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(o) });
@@ -65,13 +91,17 @@ for (const scheme of ["light", "dark"]) {
     if (u === "/ex/info") return json(info);
     if (u === "/config") return json(config);
     if (u.startsWith("/rooms")) return json(rooms);
+    if (u === "/healthz") return route.fulfill({ status: 200, contentType: "text/plain", body: "ok" });
+    if (u === "/ex/logs") return json(new URL(route.request().url()).searchParams.get("since") === "0" ? logs : { entries: [], next: logLines.length, more: false, gap: false });
     return route.fulfill({ status: 404, body: "" });
   });
   await page.goto("https://iris.example/dashboard");
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(1500);
+  const height = await page.evaluate((id) => Math.ceil(document.getElementById(id).getBoundingClientRect().bottom + 32), UNTIL);
+  await page.setViewportSize({ width: 1280, height });
   const out = path.join(outDir, `dashboard-${scheme}.png`);
-  await page.screenshot({ path: out, clip: { x: 0, y: 0, width: 1280, height: HEIGHT } });
+  await page.screenshot({ path: out, clip: { x: 0, y: 0, width: 1280, height } });
   console.log(out);
   await page.close();
 }
