@@ -19,7 +19,7 @@
 카카오톡 봇 데몬 Iris를 운영 서비스에 올릴 수 있게 다듬은 포크입니다.
 
 카카오톡 안드로이드 앱의 DB를 읽어 새 메시지를 HTTP·WebSocket으로 봇에게 넘기고, 봇의 답장을 방으로 보냅니다.
-새 메시지는 DB 파일이 바뀌는 순간 감지하고, 모든 요청에 토큰을 요구하며, 보낸 답장이 실제로 방에 나갔는지 확인합니다.
+새 메시지는 DB 파일이 바뀌는 순간 감지하고, 기본으로 `/healthz`를 뺀 모든 요청에 토큰을 요구하며(`IRIS_AUTH=off`로 끌 수 있음), 보낸 답장이 실제로 방에 나갔는지 확인합니다.
 
 <p align="center">
   <picture>
@@ -32,7 +32,7 @@
 
 > **English** — Iris-EX is an Android daemon that exposes KakaoTalk's local database over HTTP/WebSocket for building
 > chat bots, hardened for production use. It detects new messages the moment the database file changes (inotify, with
-> a 1 s safety poll), requires a token on every route, keeps `/query` read-only by default, serves optional HTTPS/WSS,
+> a 1 s safety poll), requires a token on every route except `/healthz` by default (`IRIS_AUTH=off` disables it), keeps `/query` read-only by default, serves optional HTTPS/WSS,
 > and ships a built-in dashboard. It also reports whether each `/reply` actually reached the chat (`ex_request_id`,
 > `GET /ex/reply/{id}`, `/healthz?deep=1`), re-reads the values text replies depend on when they may have gone stale,
 > and keeps size-limited log files. Existing Iris clients keep working once they send the token. Documentation is in
@@ -43,7 +43,7 @@
 | | |
 |---|---|
 | 실시간 감지 | DB 파일이 바뀌는 순간 새 메시지를 확인합니다 (inotify). 1초 간격 폴링은 놓친 변경을 잡는 안전망으로만 씁니다 |
-| 토큰 인증 | `/healthz`를 뺀 모든 경로에 토큰이 필요합니다. 토큰이 없으면 자동으로 만듭니다 |
+| 토큰 인증 | 기본으로 `/healthz`를 뺀 모든 경로에 토큰이 필요합니다. 토큰이 없으면 자동으로 만듭니다 (`IRIS_AUTH=off`로 끌 수 있지만 옮기는 동안에만 쓰세요) |
 | 읽기 전용 `/query` | 기본으로 읽기만 허용합니다. `IRIS_QUERY_WRITE=on`일 때만 쓰기 SQL을 받습니다 |
 | HTTPS · WSS | `IRIS_TLS=on`으로 켭니다. 인증서가 없으면 자체 서명 인증서를 만들고 지문을 알려 줍니다 |
 | 바인드 주소 | `IRIS_BIND_HOST`로 서버가 들을 주소를 정합니다 |

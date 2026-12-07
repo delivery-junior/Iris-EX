@@ -47,6 +47,7 @@ const fontCss = '<style>@font-face{font-family:"Pretendard";src:url(/__f/m.otf);
   + '@font-face{font-family:"Pretendard";src:url(/__f/b.otf);font-weight:550 900}'
   + '@font-face{font-family:"JetBrains Mono";src:url(/__f/j.woff);font-weight:100 900}</style></head>';
 
+fs.mkdirSync(outDir, { recursive: true });
 const pw = await import(process.env.PLAYWRIGHT_CORE ?? "playwright-core");
 const { chromium } = pw.default ?? pw;
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
