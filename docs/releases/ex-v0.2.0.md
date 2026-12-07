@@ -67,7 +67,7 @@ upstream Iris 의 `/reply` 는 큐에 넣기만 하고 `"Enqueued"` 로 답합�
 | `IRIS_REPLY_CONFIRM_S` | `10` | 전송을 시작한 뒤 방에 봇 메시지가 생기기를 기다리는 시간(초) |
 | `IRIS_REPLY_QUEUE_TIMEOUT_S` | `60` | 큐에서 전송이 시작되기를 기다리는 시간(초) |
 | `IRIS_REPLY_DEGRADED_AFTER` | `3` | 확인된 전송 없이 `timeout`·`failed` 가 이만큼 이어지면 `degraded` |
-| `IRIS_EX_LOG` | `on` | `off` 면 로그 파일을 쓰지 않음 |
+| `IRIS_EX_LOG` | `on` | `off` 면 `logs/iris.log` 를 쓰지 않음 (`iris.out` 은 그대로) |
 | `IRIS_EX_LOG_BODIES` | `off` | `on` 이면 로그에 메시지 본문을 남김 |
 | `IRIS_EX_LOG_MAX_BYTES`, `IRIS_EX_LOG_FILES` | `1048576`, `3` | 로그 파일 회전 크기와 남길 이전 파일 수 |
 | `IRIS_EX_STDOUT_MAX_BYTES` | `8388608` | 한 번 실행에 `iris.out` 으로 넘기는 상한 (`0` 은 무제한) |
@@ -81,7 +81,8 @@ upstream Iris 의 `/reply` 는 큐에 넣기만 하고 `"Enqueued"` 로 답합�
 - **로그가 파일에 남습니다.** `<작업 폴더>/logs/iris.log`(기본 `/data/local/tmp/Iris.work/logs/`, 1 MiB 마다 회전,
   이전 파일 3개, 소유자만 읽기). `iris_control start`·`iris_control.ps1 start` 는 출력을 `/dev/null` 대신
   `<작업 폴더>/iris.out` 에 남깁니다. referer 같은 비밀 값은 늘 가리고, 메시지 본문은 기본으로 뺍니다.
-  파일을 쓰지 않으려면 `IRIS_EX_LOG=off`.
+  `IRIS_EX_LOG=off` 는 `logs/iris.log` 만 끕니다. `iris_control start` 의 `iris.out` 은 그래도 남습니다(남기지
+  않으려면 데몬을 직접 띄우며 출력을 `/dev/null` 로 보냅니다).
 - **`install` 이 받는 APK 가 바뀌었습니다.** upstream Iris APK 대신 Iris-EX APK 입니다.
 
 ## 올리는 법
