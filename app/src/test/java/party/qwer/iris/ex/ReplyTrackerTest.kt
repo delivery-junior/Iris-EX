@@ -418,7 +418,9 @@ class ReplyTrackerTest {
         assertNull(aged.status(done.id))
         assertNull(aged.status(dropped.id))
         assertNotNull(aged.status(waiting.id))   // timeout 은 그때부터 retainMs 동안 남는다 (늦은 도착)
-        clock.advance(1_000)
+        clock.advance(59_998)
+        assertNotNull(aged.status(waiting.id))
+        clock.advance(1)
         assertNull(aged.status(waiting.id))
         assertNull(aged.status("no-such-id"))
     }

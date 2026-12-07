@@ -12,6 +12,7 @@ import io.ktor.websocket.send
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.consumeEach
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -221,7 +222,7 @@ class ObservedRow(read: (String) -> String?, botId: Long, decrypt: (Int, String,
 
         internal fun objectOf(raw: String?): JsonObject = try {
             Json.parseToJsonElement(raw.orEmpty()) as? JsonObject ?: EMPTY
-        } catch (e: Exception) {
+        } catch (e: SerializationException) {
             EMPTY
         }
 
