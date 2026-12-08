@@ -79,6 +79,8 @@
 - [ ] 권한이 나뉜 토큰: 읽기 전용 / 전송 가능 / 관리
 - [ ] webhook 재시도와 서명(HMAC)
 - [ ] 카카오톡 로그인 상태·세션 만료 감지 (`/ex/info` 에 표시, 이벤트로 알림)
+  - [x] 로그인 전에 뜬 데몬이 로그인 뒤 봇 계정 ID 를 다시 찾음, `/ex/info` 의 `bot_id_resolved`·`bot_id_lookup`
+        (0.3.1, [API](API.md#get-exinfo-ex)). **단위 테스트로만 확인, 기기 검증 안 됨**
 - [ ] `/openapi.json` 에 `[EX]` 엔드포인트 반영
 
 ## 0.3 — 방 관리
@@ -95,13 +97,17 @@
 조사 결과와 방식은 `docs/` 에 문서로 남긴 뒤 구현합니다. 화면 자동화가 필요한 기능은 깨지기 쉬우므로
 실험 기능으로 분리합니다.
 
-0.3.0 에는 위 기능에 앞서 필요한 읽기 기능을 먼저 담았습니다 ([릴리스 노트](releases/ex-v0.3.0.md)).
+[0.3.0](https://github.com/delivery-junior/Iris-EX/releases/tag/ex-v0.3.0) 에는 위 기능에 앞서 필요한 읽기 기능을
+먼저 담아 냈습니다 ([릴리스 노트](releases/ex-v0.3.0.md)).
 **단위 테스트로만 확인, 기기 검증 안 됨** 입니다.
 
 - [x] 전체 방 목록 `GET /rooms?all=true` (조용한 방 포함, 페이지), 멤버 역할 `GET /room/{id}/members?roles=true`
       (방장·부방장 구분) ([API](API.md#get-rooms))
 - [x] 오픈채팅 닉네임 변경 이벤트 `member_profile_changed` (기본 꺼짐, `POST /config/memberevents` 로 켬)
       ([API](API.md#닉네임-변경-이벤트-ex))
+
+0.3.1 은 고친 판입니다 ([릴리스 노트](releases/ex-v0.3.1.md)). 카카오톡에 로그인하기 전에 뜬 데몬이 다시 띄울 때까지
+봇 계정 ID 를 찾지 못하던 문제를 고쳤습니다. 방 관리 기능은 더하지 않았습니다. **단위 테스트로만 확인, 기기 검증 안 됨** 입니다.
 
 ## 통합 패키지
 
