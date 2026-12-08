@@ -196,12 +196,17 @@ class ExDiagnosticsTest {
     }
 
     @Test
-    fun startWiresSenderKakaoWatchAndAutoRefresh() {
+    fun startWiresSenderKakaoWatchAutoRefreshAndBotIds() {
         var polls = 0
         val kakao = KakaoWatch({ polls++; null }, { null }, { null }, { null }, {}, { 0 }, {})
         ExInfoSections.unregister(AutoRefresher.SECTION)
         val auto = AutoRefresher({}, { it.run() }, log = {})
-        ExDiagnostics.start({ 99L }, envOf("IRIS_EX_KAKAO_POLL_MS" to "off"), sender, kakao, auto)
+        var stored = 0L
+        val botIds = BotIdWatch({ stored }, { stored = it }, {}, { false }, { 0 }, { 0 }, {}, log = {})
+        ExDiagnostics.start({ 99L }, envOf("IRIS_EX_KAKAO_POLL_MS" to "off"), sender, kakao, auto, botIds)
+        botIds.beforePoll()
+        assertEquals(99L, stored)
+        assertTrue(botIds.isResolved())
         assertEquals("99", sender.info().recipient_id)
         assertEquals("start", sender.info().last_refresh_reason)
         assertEquals(1, polls)

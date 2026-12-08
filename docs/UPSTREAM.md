@@ -29,6 +29,7 @@ upstream 파일에서 고친 곳 전부입니다. 충돌이 나면 이 표대로
 | `Main.kt` | `server.workerStopHook` 의 `Replier.stop()` 다음, 종료 훅의 `imageDeleter.stopDeletion()` 다음 | `ex.MemberEvents.shutdown()` — 데몬을 멈추면 닉네임 변경 감지도 멈춤 |
 | `Main.kt` | `RuntimeLog.captureStdout("Iris")` 바로 앞 | `ex.ExLog.start()` — 로그 파일·`/ex/logs` 버퍼, 본문·referer 가리기 |
 | `Main.kt` | `val kakaoDb = KakaoDB()` 다음 | `ex.ExDiagnostics.start({ KakaoDB.resolveBotUserId { sql -> kakaoDb.connection.rawQuery(sql, null) } })` — referer·recipient_id 다시 읽기, 카카오톡 상태 기록 |
+| `DBObserver.kt` | 폴링 태스크 `try` 의 첫 줄 (`observerHelper.checkChange(…)` 앞) | `ex.BotIdState.beforePoll()` — 기동 때 못 찾은 봇 계정 ID 를 행을 읽기 전에 다시 찾음(간격을 두고), 찾은 뒤에는 복호화 실패가 늘 때만 |
 | `DBObserver.kt` | 폴링 태스크의 `val desired = …` | 값을 `ex.Realtime.effectiveDelay(…)` 로 감쌈 |
 | `DBObserver.kt` | `startPolling()` 위 | `poker`(`ex.Coalescer`) 필드와 `pokeNow()` |
 | `IrisServer.kt` | `embeddedServer(Netty, …)` | `host`/`port` 인자 대신 `configure = { ex.ExServer.configureEngine(this, port) }`, 블록 첫 줄에 `ex.ExServer.install(this)` |

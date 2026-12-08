@@ -6,6 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import party.qwer.iris.Configurable
 import party.qwer.iris.WorkDirs
 import java.io.File
 
@@ -66,6 +67,34 @@ class DiagnosticsWiringTest {
         // 이 JVM 이 도는 리눅스의 /proc — init(1) 은 언제나 있다
         assertTrue(ProcStat.startMs(1)!! > 0)
         assertFalse(KakaoState.checkProcess()) // 카카오톡을 본 적이 없다
+    }
+
+    /** [BotIdState] 는 upstream `Configurable`·`KakaoDecrypt`·[Realtime]·[SenderState] 에 닿는다. 끝나면 설정을 되돌린다. */
+    @Test
+    fun botIdStateWritesTheConfigAndRefreshesTheSender() {
+        val original = Configurable.botId
+        val originalResolved = Configurable.botIdResolved
+        try {
+            Configurable.markBotIdResolved(false)
+            var found: Long? = original + 101
+            BotIdState.start { found }
+            assertFalse(BotIdState.isResolved())
+            BotIdState.beforePoll()
+            assertEquals(original + 101, Configurable.botId)
+            assertTrue(Configurable.botIdResolved)
+            assertTrue(BotIdState.isResolved())
+            // 계정이 바뀌면 답장의 recipient_id 도 다시 읽는다
+            found = original + 202
+            assertTrue(BotIdState.recheck("wiring"))
+            assertEquals(original + 202, Configurable.botId)
+            assertEquals(BotIdWatch.CHANGE_REASON, SenderState.info().last_refresh_reason)
+            assertTrue(ExInfoSections.snapshot().keys.containsAll(setOf("bot_id_resolved", BotIdWatch.SECTION)))
+            found = null
+            BotIdState.start { found } // 다른 테스트의 refreshSender 가 설정을 바꾸지 않게
+        } finally {
+            Configurable.botId = original
+            Configurable.markBotIdResolved(originalResolved)
+        }
     }
 
     @Test

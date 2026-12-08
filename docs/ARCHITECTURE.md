@@ -45,8 +45,9 @@ Iris 는 **카카오톡이 설치된 안드로이드 안에서 root 로 도는 �
      보이므로, `TrailingChecks` 가 마지막 알림 뒤 2~500ms 사이에 몇 번 더 확인합니다
      ([측정](VERIFICATION.md#실시간-감지--고친-것이-하나-있습니다)).
 3. **복호화** (`KakaoDecrypt`). `message`·`attachment`·`supplement` 는 AES 로 암호화되어 있고, 키는
-   보낸 사람의 `user_id` 와 `v.enc` 값에서 유도합니다(jiru/kakaodecrypt 방식). 봇 자신의 행은 봇 계정 ID
-   (`Configurable.botId`)가 필요합니다.
+   보낸 사람의 `user_id` 와 `v.enc` 값에서 유도합니다(jiru/kakaodecrypt 방식). 닉네임 같은 계정 쪽 값은 봇 계정 ID
+   (`Configurable.botId`)가 필요합니다. upstream 은 이 ID 를 기동할 때 한 번만 찾습니다. **Iris-EX** 는 못 찾았으면
+   `ex/BotIdState` 가 폴링 직전마다 간격을 두고 다시 찾고, 찾은 뒤에도 복호화 실패가 늘면 계정이 바뀌었는지 확인합니다.
 4. **이름 붙이기** (`KakaoDB.getChatInfo`). 방 이름과 보낸 사람 이름을 찾습니다. 26.7.2 부터 친구 이름이
    SQLCipher 로 암호화된 `crypto_user_database` 로 옮겨져서, `CryptoUserDatabaseReader` 가 안드로이드
    Keystore 에서 키를 풀어 사본을 읽습니다(`KeystoreRawKey`, `CryptoDbSnapshot`).
@@ -132,7 +133,7 @@ Iris 를 다시 띄우면 바뀌는 것 가운데 텍스트 경로에만 있는 
 app/src/main/java/party/qwer/iris/
 ├── Main.kt                  진입점. 구성 요소를 만들고 잇습니다    ← [EX] Realtime·ExLog·ExDiagnostics 시작
 ├── IrisServer.kt            Ktor(Netty) HTTP 서버와 모든 경로   ← [EX] 서버 구성·경로·/reply 추적·/query
-├── DBObserver.kt            폴링 스케줄러                      ← [EX] pokeNow, 안전망 간격
+├── DBObserver.kt            폴링 스케줄러                      ← [EX] pokeNow, 안전망 간격, 봇 계정 ID 다시 찾기
 ├── ObserverHelper.kt        새 행 읽기·프레임 조립·조회 헬퍼      ← [EX] 봇 행 확인(Replies.observe)
 ├── KakaoDB.kt               DB 연결, 방·사람·반응 조회
 ├── KakaoDecrypt.kt          메시지 복호화
@@ -161,6 +162,7 @@ app/src/main/java/party/qwer/iris/
     ├── SenderState.kt       referer·recipient_id 다시 읽기 (SenderTracker)
     ├── SenderAutoRefresh.kt 확인되지 않은 텍스트 답장 뒤 저절로 다시 읽기, 30초에 한 번 (AutoRefresher)
     ├── KakaoState.kt        카카오톡 버전·프로세스·referer 파일 기록 (KakaoWatch, Dumpsys, ProcStat)
+    ├── BotIdState.kt        기동 때 못 찾은 봇 계정 ID 계속 찾기, 계정 바뀜 확인 (BotIdWatch)
     ├── ExLog.kt             로그 파일·회전(LogFile), 버퍼(LogRing), 가리기(LogFilter), 요청 ID
     └── SelfSignedCert.kt    자체 서명 인증서 생성 (DER 직접 작성)
 

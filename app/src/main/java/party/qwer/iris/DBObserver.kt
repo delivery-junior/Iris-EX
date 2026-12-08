@@ -41,6 +41,7 @@ class DBObserver(private val kakaoDB: KakaoDB, private val observerHelper: Obser
 
     private val task: Runnable = Runnable {
         try {
+            party.qwer.iris.ex.BotIdState.beforePoll() // [EX] 기동 때 못 찾은 봇 계정 ID 를 행을 읽기 전에 다시 찾음 (ex/BotIdState.kt)
             observerHelper.checkChange(kakaoDB)
             if (!isObserving || !AppState.isObserving) {
                 isObserving = true

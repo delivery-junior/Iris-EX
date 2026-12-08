@@ -49,7 +49,7 @@ Android SDK 가 없어도 기여할 수 있습니다. 브랜치를 올려 PR 을
 - 테스트는 JUnit 4 로 `app/src/test/java/party/qwer/iris/ex/` 에 씁니다. HTTP 동작은 Ktor 테스트 호스트
   (`testApplication`)로 확인합니다([`ExServerTest.kt`](./app/src/test/java/party/qwer/iris/ex/ExServerTest.kt)).
 - 환경변수·작업 폴더·APK 자산처럼 기기에만 있는 것은 생성자 인자로 받게 만들어(`TokenAuth`, `TlsSetup`, `RealtimeWatch`, `ExDeps`, `ReplyTracker`, `SenderTracker`,
-  `KakaoWatch`, `AutoRefresher`, `LogHub`)
+  `KakaoWatch`, `AutoRefresher`, `LogHub`, `BotIdWatch`)
   테스트에서 가짜 값을 넣습니다. 커버리지 제외 주석으로 수치를 맞추지 않습니다.
 - 커버리지 수치는 **ex/ 코드만** 셉니다. upstream 코드는 upstream 에서 관리하고 대부분 실제 기기가 있어야 돌아서
   넣지 않습니다([codecov.yml](./codecov.yml)).
@@ -60,7 +60,7 @@ Android SDK 가 없어도 기여할 수 있습니다. 브랜치를 올려 PR 을
   redroid 에서 확인한 내용을 PR 에 적어 주세요.
 - 기본 연결(`ExDeps.default`, `IrisAuth.instance`, `Realtime`)은
   [`DefaultWiringTest.kt`](./app/src/test/java/party/qwer/iris/ex/DefaultWiringTest.kt) 가, 답장 진단 싱글턴(`ExLog`, `SenderState`,
-  `KakaoState`)은 [`DiagnosticsWiringTest.kt`](./app/src/test/java/party/qwer/iris/ex/DiagnosticsWiringTest.kt) 가 가짜 없이
+  `KakaoState`, `BotIdState`)은 [`DiagnosticsWiringTest.kt`](./app/src/test/java/party/qwer/iris/ex/DiagnosticsWiringTest.kt) 가 가짜 없이
   확인합니다. Gradle 이
   테스트에 `IRIS_WORK_DIR`·`IRIS_CONFIG_PATH` 를 빌드 폴더로 주고 `assets/` 를 클래스패스에 올립니다.
 
