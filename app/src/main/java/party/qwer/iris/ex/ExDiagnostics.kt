@@ -8,7 +8,8 @@ import io.ktor.server.routing.post
 
 /**
  * 답장 경로 진단 — [SenderState](답장에 쓰는 값 다시 읽기), [KakaoState](카카오톡 변화 기록),
- * [SenderAutoRefresh](확인되지 않은 텍스트 답장 뒤 저절로 다시 읽기), [ExLog](남는 로그)를 데몬에 붙이고 경로를 연다.
+ * [SenderAutoRefresh](확인되지 않은 텍스트 답장 뒤 저절로 다시 읽기), [BotIdState](봇 계정 ID 계속 찾기),
+ * [ExLog](남는 로그)를 데몬에 붙이고 경로를 연다.
  *
  *  - `GET /ex/logs?since=<seq>&limit=<n>` — 최근 로그 (읽기 전용, 최대 [MAX_LIMIT] 줄)
  *  - `POST /ex/sender/refresh` — referer·recipient_id 를 지금 다시 읽는다
@@ -22,15 +23,19 @@ object ExDiagnostics {
     /**
      * Main 이 DB 연결을 만든 뒤 한 번 부른다. [botIdReader] 는 DB 에서 봇 계정 ID 를 다시 찾는 함수.
      */
-    fun start(botIdReader: () -> Long?) = start(botIdReader, System::getenv, SenderState, KakaoState, SenderAutoRefresh)
+    fun start(botIdReader: () -> Long?) =
+        start(botIdReader, System::getenv, SenderState, KakaoState, SenderAutoRefresh, BotIdState)
 
     fun start(
         botIdReader: () -> Long?,
         env: (String) -> String?,
         sender: SenderTracker,
         kakao: KakaoWatch,
-        autoRefresh: AutoRefresher
+        autoRefresh: AutoRefresher,
+        botIds: BotIdWatch
     ) {
+        // 기동 때 못 찾은 봇 ID 를 계속 찾는다 — sender 보다 먼저 (sender 가 저장된 값을 대신 쓰므로).
+        botIds.start(botIdReader)
         sender.start(botIdReader)
         kakao.start(KakaoWatch.intervalFrom(env("IRIS_EX_KAKAO_POLL_MS")))
         autoRefresh.start()

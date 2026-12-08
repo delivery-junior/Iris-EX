@@ -486,6 +486,7 @@ KakaoTalk 로그인 세션 토큰을 돌려줍니다. 카카오링크 전송 등
   "tls": { "enabled": true, "source": "self-signed",        // files | self-signed
            "fingerprint_sha256": "AB:CD:…", "not_after_ms": 2111111111000 },
   "bot_id": "400000001",                                    // 문자열 (64비트)
+  "bot_id_resolved": true,                                  // false = 봇 계정 ID 를 아직 찾지 못함 (로그인 전 등)
   "realtime": { "mode": "inotify", "active": true,          // inotify | polling (…)
                 "effective_poll_ms": 1000,                  // 지금 실제로 쓰는 폴링 간격
                 "watched_dir": "/data/data/com.kakao.talk/databases",
@@ -503,6 +504,7 @@ KakaoTalk 로그인 세션 토큰을 돌려줍니다. 카카오링크 전송 등
                        "delivered": 12, "timeouts": 0, "failures": 0 },
             "unattributed_failures": 0 },                   // 어느 전송인지 모르는 실패 (전송 시작 전의 예외)
   // 아래는 기능별 구역입니다. 데몬이 해당 기능을 켰을 때만 있습니다.
+  "bot_id_lookup": { … },   // 봇 계정 ID 다시 찾기 — 아래 표
   "sender": { … },   // 답장에 쓰는 값 — 아래 표
   "kakao": { … },    // 카카오톡 상태 — 아래 표
   "sender_auto_refresh": { … },   // 확인되지 않은 텍스트 답장 뒤 저절로 다시 읽기 — 아래 표
@@ -519,6 +521,27 @@ KakaoTalk 로그인 세션 토큰을 돌려줍니다. 카카오링크 전송 등
 
 기능별 구역은 각 기능이 따로 등록합니다(`ex/ExInfoSections.kt`). 구역 하나를 만들다 실패하면 그 구역만
 `{"error":"…"}` 가 됩니다.
+
+**`bot_id_resolved`, `bot_id_lookup`** — 봇 계정 ID(`bot_id`)를 찾았는가. 메시지 본문은 보낸 사람 ID 로 풀지만,
+닉네임 같은 값은 봇 계정 ID 로 풀기 때문에 이 ID 가 없으면(`0`) 그런 값이 모두 깨집니다. upstream 은 데몬을 띄울 때
+한 번만 찾으므로, 카카오톡에 로그인하기 전에 뜬 데몬은 다시 띄울 때까지 깨진 채였습니다. Iris-EX 는 찾을 때까지
+DB 를 읽기 직전마다 다시 찾습니다(3초에서 시작해 두 배씩, 최대 60초 간격. 카카오톡 DB 파일이 바뀌면 3초만 지나도).
+찾으면 설정에 저장하고 그다음 읽기부터 제대로 풉니다. 찾은 뒤에도 복호화 실패가 늘거나 카카오톡이 다시 뜨면(`kakao` 의
+`process` 변화) 다시 찾아, 다른 계정으로 로그인한 경우 새 ID 로 바꾸고 `sender` 를 다시 읽습니다. `bot_id_resolved` 가
+`false` 인 동안은 "카카오톡 로그인 뒤 준비 중"으로 보여 주면 됩니다. `/process-status` 의 `bot_id_resolved` 도 같은 값입니다.
+
+| 필드 | 뜻 |
+|---|---|
+| `resolved` | `bot_id_resolved` 와 같은 값 |
+| `attempts`, `last_attempt_at_ms`, `last_attempt_reason` | 데몬이 뜬 뒤 다시 찾은 횟수, 마지막 시각과 이유 (`retry`, `db changed`, `decrypt failures`, `kakao:process` …) |
+| `last_error` | 마지막으로 찾다 난 예외 (로그인 전이라 테이블이 없을 때 등). 못 찾은 것만으로는 `null` |
+| `next_check_at_ms` | 다음에 찾을 수 있는 가장 이른 시각 |
+| `resolved_at_ms` | 데몬이 뜬 뒤 찾은 시각. 기동 때 upstream 이 찾았으면 `null` |
+| `changes`, `last_change_at_ms` | 찾은 ID 가 이전 ID 와 달랐던 횟수(계정 바뀜)와 시각 |
+
+ID 를 찾기 전에 들어온 메시지는 그때의 값으로 이미 보냈으므로 다시 보내지 않습니다. `/query`·`/chat` 처럼 읽을 때
+복호화하는 경로는 찾은 뒤부터 맞는 값을 줍니다. ID 는 봇 계정이 보낸 메시지(`isMine`)에서 찾으므로, 로그인했어도 그 계정이
+보낸 메시지가 DB 에 하나도 없으면 계속 `false` 입니다.
 
 **`sender`** — 텍스트 답장의 `noti_referer` 와 `recipient_id`. upstream 은 둘을 기동할 때 한 번 읽지만,
 Iris-EX 는 텍스트 답장마다 referer 파일의 mtime·크기를 확인해 바뀌었으면 다시 읽습니다
@@ -635,6 +658,8 @@ adb shell su root tail -n 100 /data/local/tmp/Iris.work/logs/iris.log
 
 `bot_id_resolved` 가 `false` 면 봇 계정 ID 를 아직 찾지 못한 것이고, 봇 자신의 메시지를 복호화하지
 못합니다. ID 는 봇 계정이 보낸 메시지에서 찾으므로, 봇 계정으로 보낸 메시지가 DB 에 하나도 없을 때 생깁니다.
+`[EX]` 데몬이 뜬 뒤에도 계속 찾으므로 로그인하면 다시 띄우지 않아도 `true` 가 됩니다
+([`/ex/info` 의 `bot_id_lookup`](#get-exinfo-ex)).
 
 ### `POST /process-command`
 

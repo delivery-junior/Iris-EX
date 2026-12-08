@@ -25,8 +25,9 @@ object KakaoState : KakaoWatch(
     onChange = ::refreshSender
 )
 
-/** 카카오톡이 바뀌었을 때 ([KakaoState] 의 onChange) */
+/** 카카오톡이 바뀌었을 때 ([KakaoState] 의 onChange) — 다시 로그인했을 수 있어 봇 계정 ID 도 다시 찾는다. */
 internal fun refreshSender(reason: String) {
+    BotIdState.recheck(reason)
     SenderState.refresh(reason)
 }
 
