@@ -156,7 +156,7 @@ class BotIdStateTest {
         dbValue = 4242L
         watch.start(reader)
         assertTrue(watch.isResolved())
-        assertTrue(logs.isEmpty())
+        assertTrue(logs.single().contains("confirmed from the DB at start"))
 
         failures = 5
         watch.beforePoll() // 간격(30s) 전이라 아직

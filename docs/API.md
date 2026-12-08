@@ -660,6 +660,9 @@ adb shell su root tail -n 100 /data/local/tmp/Iris.work/logs/iris.log
 못합니다. ID 는 봇 계정이 보낸 메시지에서 찾으므로, 봇 계정으로 보낸 메시지가 DB 에 하나도 없을 때 생깁니다.
 `[EX]` 데몬이 뜬 뒤에도 계속 찾으므로 로그인하면 다시 띄우지 않아도 `true` 가 됩니다
 ([`/ex/info` 의 `bot_id_lookup`](#get-exinfo-ex)).
+기동 로그의 `Configurable{… botId=… (unresolved!) …}` 는 DB 에서 찾기 전에 찍히는 줄이라 값이 있어도 늘
+`(unresolved!)` 로 나옵니다. 실제 결과는 바로 뒤의 `KakaoDB: bot user_id = …` 와 `BotIdState: bot id confirmed …`
+(또는 `… unresolved at start …`) 줄을 보세요.
 
 ### `POST /process-command`
 

@@ -86,7 +86,12 @@ open class BotIdWatch(
         lastDbEvents = dbEvents()
         val now = clock()
         nextAttemptAtMs = if (resolved) now + verifyMs else now
-        if (!resolved) log("BotIdState: bot id unresolved at start (KakaoTalk not logged in yet?) — will keep looking")
+        // upstream 의 기동 줄 `Configurable{… botId=<id> (unresolved!) …}` 은 DB 에서 찾기 **전에** 찍혀서, 값이 있어도
+        // 늘 "(unresolved!)" 로 나온다. 찾은 결과를 여기서 한 줄로 분명히 남긴다.
+        log(
+            if (resolved) "BotIdState: bot id confirmed from the DB at start (ignore \"(unresolved!)\" in the earlier Configurable line)"
+            else "BotIdState: bot id unresolved at start (KakaoTalk not logged in yet?) — will keep looking"
+        )
         ExInfoSections.register("bot_id_resolved") { JsonPrimitive(isResolved()) }
         ExInfoSections.register(SECTION) { infoJson() }
     }
